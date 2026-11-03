@@ -411,8 +411,11 @@ class AudioController extends Controller
      */
     private function canPlayAudio(Document $document): bool
     {
-        return $document->status === 'completed' &&
-            (!empty($document->mp3_content) || !empty($document->flac_content));
+        // Mengecek berkas fisik di disk 'documents'
+        if ($document->status !== 'completed' || empty($document->mp3_path)) {
+            return false;
+        }
+        return \Illuminate\Support\Facades\Storage::disk('documents')->exists($document->mp3_path);
     }
 
     /**

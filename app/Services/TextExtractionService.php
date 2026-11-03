@@ -82,20 +82,110 @@ class TextExtractionService
         file_put_contents($path, $bytes);
         return $path;
     }
+    private function isEncryptedPdf(string $pdfPath): bool
+    {
+        $p = new Process(['pdfinfo', $pdfPath]);
+        $p->setTimeout(30);
+        $p->run();
+
+        if (!$p->isSuccessful()) return false;
+
+        return stripos($p->getOutput(), 'Encrypted:') !== false
+            && stripos($p->getOutput(), 'Encrypted: yes') !== false;
+    }
+
+
 
     private function tryDecryptWithEmptyPassword(string $pdfPath): ?string
     {
         $outPath = $pdfPath . '.decrypted.pdf';
+        $qpdf    = $this->bin('qpdf');
 
-        $p = new Process(['qpdf', "--password=''", '--decrypt', $pdfPath, $outPath]);
-        $p->run();
+        Log::info("🔐 Trying to decrypt PDF with empty password", [
+            'qpdf'   => $qpdf,
+            'input'  => $pdfPath,
+            'output' => $outPath,
+            'exists_input' => file_exists($pdfPath),
+            'size_input'   => file_exists($pdfPath) ? filesize($pdfPath) : null,
+        ]);
 
+        // quick sanity checks
+        if (!file_exists($pdfPath) || filesize($pdfPath) === 0) {
+            Log::error("❌ Input PDF missing/empty", ['input' => $pdfPath]);
+            return null;
+        }
+        if (!file_exists($qpdf)) {
+            Log::error("❌ qpdf binary not found", ['qpdf' => $qpdf]);
+            return null;
+        }
+        if (!is_executable($qpdf)) {
+            Log::error("❌ qpdf is not executable (chmod +x?)", ['qpdf' => $qpdf]);
+            return null;
+        }
+
+        $cmd = [$qpdf, '--password=', '--decrypt', $pdfPath, $outPath];
+        $p = new Process($cmd);
+        $p->setTimeout(60);              // adjust if needed
+        $p->setIdleTimeout(60);          // optional
+        // $p->setWorkingDirectory(base_path()); // optional
+
+        try {
+            $p->run();
+        } catch (\Throwable $e) {
+            // This catches low-level process spawn issues
+            Log::error("❌ qpdf process crashed / couldn't start", [
+                'exception' => $e->getMessage(),
+                'qpdf' => $qpdf,
+            ]);
+
+            if (file_exists($outPath)) @unlink($outPath);
+            return null;
+        }
+
+        $exitCode = $p->getExitCode();
+        $stdout   = trim($p->getOutput());
+        $stderr   = trim($p->getErrorOutput());
+
+        // Log raw results (truncate to keep logs sane)
+        Log::info("📦 qpdf result", [
+            'exit_code' => $exitCode,
+            'successful' => $p->isSuccessful(),
+            'stdout'    => mb_substr($stdout, 0, 1000),
+            'stderr'    => mb_substr($stderr, 0, 2000),
+            'exists_output' => file_exists($outPath),
+            'size_output'   => file_exists($outPath) ? filesize($outPath) : null,
+        ]);
+
+        // Success path
         if ($p->isSuccessful() && file_exists($outPath) && filesize($outPath) > 0) {
             return $outPath;
         }
 
-        // cleanup if created but bad
+        // Helpful hints for common failure causes
+        $hint = null;
+        $combined = strtolower($stderr . "\n" . $stdout);
+
+        if (str_contains($combined, 'permission denied')) {
+            $hint = "Permission denied: pastikan binary qpdf chmod +x dan folder output writable.";
+        } elseif (str_contains($combined, 'no such file') || str_contains($combined, 'not found')) {
+            $hint = "Binary/dependency not found: cek path qpdf dan 'ldd bin/linux/qpdf' (shared libs missing).";
+        } elseif (str_contains($combined, 'error while loading shared libraries')) {
+            $hint = "Missing shared library: jalankan 'ldd bin/linux/qpdf' untuk lihat library yang 'not found'.";
+        } elseif (str_contains($combined, 'bad decrypt') || str_contains($combined, 'invalid password')) {
+            $hint = "PDF butuh password (bukan empty). Kalau yakin no-password, kemungkinan memakai owner encryption tertentu.";
+        } elseif (str_contains($combined, 'not a pdf') || str_contains($combined, 'damaged') || str_contains($combined, 'invalid')) {
+            $hint = "Input bukan PDF valid / corrupt. Coba pdfinfo atau buka manual.";
+        } elseif (str_contains($combined, 'unsupported encryption')) {
+            $hint = "Enkripsi tidak didukung oleh qpdf build kamu. Coba upgrade qpdf binary.";
+        }
+
+        if ($hint) {
+            Log::warning("💡 Decrypt hint", ['hint' => $hint]);
+        }
+
+        // Cleanup
         if (file_exists($outPath)) @unlink($outPath);
+
         return null;
     }
 
@@ -109,6 +199,7 @@ class TextExtractionService
                     Log::warning("🔒 Protected PDF detected", $protectionInfo);
 
                     // Try to handle protected PDF
+                    // $rawText = $this->extractRawText($fileContent, $mimeType);
                     $rawText = $this->handleProtectedPdf($fileContent, $protectionInfo);
                 } else {
                     $rawText = $this->extractRawText($fileContent, $mimeType);
@@ -242,45 +333,28 @@ class TextExtractionService
     {
         Log::info("🔓 Attempting to handle protected PDF", $protectionInfo);
 
-        // Strategy 1: Try OCR-based extraction
-        try {
-            $tempPdfPath = $this->writeTempPdf($fileContent);
+        $tempPdfPath = $this->writeTempPdf($fileContent);
 
+        try {
             $decryptedPdfPath = $this->tryDecryptWithEmptyPassword($tempPdfPath);
+
             if ($decryptedPdfPath !== null) {
                 Log::info("🔑 PDF decrypted with empty password");
-                $fileContent = file_get_contents($decryptedPdfPath);
-                unlink($decryptedPdfPath);
-                return $fileContent;
-            } else {
-                Log::info("❌ PDF could not be decrypted with empty password, proceeding with OCR");
+
+                // ✅ Extract TEXT from decrypted PDF (bukan return bytes)
+                $decryptedBytes = file_get_contents($decryptedPdfPath);
+                @unlink($decryptedPdfPath);
+
+                return $this->extractFromPdf($decryptedBytes);
             }
-        } catch (\Exception $e) {
-            Log::warning("⚠️ OCR extraction failed: " . $e->getMessage());
-        }
-        try {
-            return $this->extractTextWithOcr($fileContent);
-        } catch (\Exception $e) {
-            Log::warning("⚠️ OCR extraction failed: " . $e->getMessage());
-        }
 
-        // Strategy 2: Try alternative PDF libraries
-        try {
+            Log::info("❌ PDF could not be decrypted with empty password, try poppler directly");
             return $this->extractWithPoppler($fileContent);
-        } catch (\Exception $e) {
-            Log::warning("⚠️ Alternative library extraction failed: " . $e->getMessage());
+        } finally {
+            @unlink($tempPdfPath);
         }
-
-        // Strategy 3: Try with external tools
-        try {
-            return $this->extractWithExternalTools($fileContent);
-        } catch (\Exception $e) {
-            Log::warning("⚠️ External tool extraction failed: " . $e->getMessage());
-        }
-
-        // Strategy 4: Provide user-friendly error with suggestions
-        throw new \Exception($this->generateUserFriendlyError($protectionInfo));
     }
+
 
     private function extractTextWithOcr(string $fileContent): string
     {
@@ -407,33 +481,27 @@ class TextExtractionService
 
     private function extractWithPoppler(string $fileContent): string
     {
-        $tempPdf = tempnam(sys_get_temp_dir(), 'pdf_dec_');
-        $tempTxt = tempnam(sys_get_temp_dir(), 'txt_');
-        Log::info("📄 Using poppler-utils for PDF text extraction");
-
+        $tempPdf = tempnam(sys_get_temp_dir(), 'pdf_');
         file_put_contents($tempPdf, $fileContent);
 
-        // Use poppler-utils (pdftotext)
-        $cmd = sprintf(
-            'pdftotext -layout %s %s 2>&1',
-            escapeshellarg($tempPdf),
-            escapeshellarg($tempTxt)
-        );
+        $p = new Process(['pdftotext', '-enc', 'UTF-8', '-layout', $tempPdf, '-']);
+        $p->setTimeout(60);
+        $p->run();
 
-        exec($cmd, $output, $code);
+        @unlink($tempPdf);
 
-        if ($code !== 0) {
-            unlink($tempPdf);
-            unlink($tempTxt);
-            throw new \Exception("pdftotext gagal: " . implode("\n", $output));
+        if (!$p->isSuccessful()) {
+            throw new \Exception("pdftotext gagal: " . $p->getErrorOutput());
         }
 
-        $text = file_get_contents($tempTxt);
-
-        unlink($tempPdf);
-        unlink($tempTxt);
-
-        return $this->sanitizeText($text);
+        return $this->sanitizeText($p->getOutput());
+    }
+    private function bin(string $name): string
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return base_path("bin/win/bin/{$name}.exe");
+        }
+        return base_path("bin/linux/{$name}");
     }
 
     private function extractFromPdf(string $fileContent): string
@@ -472,6 +540,7 @@ class TextExtractionService
             unlink($tempFile);
 
             // Fallback for any failure
+            Log::warning("⚠️ Smalot PDF parsing failed: " . $e->getMessage());
             return $this->extractWithPoppler($fileContent);
         }
     }

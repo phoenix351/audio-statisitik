@@ -597,9 +597,9 @@ class ProcessDocumentJob implements ShouldQueue
         // Example: $audioFiles = ['mp3' => '/path/to/temp/combined_12345.mp3', 'duration' => 57.34]
 
         // --- 1. Define final storage location ---
-        $disk = 'public'; // Or 's3', 'local', etc.
+        $disk = 'documents'; // Diselaraskan ke disk 'documents'
         // Create a unique destination path within the storage disk (e.g., documents/15/audio.mp3)
-        $destinationPath = 'documents/' . $document->id . '/audio.mp3';
+        $destinationPath = $document->id . '/audio.mp3'; // Menghilangkan prefix documents/
 
         // --- 2. Move / Store the MP3 file ---
         $mp3LocalPath = $audioFiles['mp3']; // This is the full local path from the combineAudioSegments function

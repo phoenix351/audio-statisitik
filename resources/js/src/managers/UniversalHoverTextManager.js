@@ -73,6 +73,10 @@ export class UniversalHoverTextManager {
         element.addEventListener("mouseenter", enterHandler);
         element.addEventListener("mouseleave", leaveHandler);
 
+        // Daftarkan listener fokus keyboard agar text-to-speech feedback berfungsi tanpa mouse
+        element.addEventListener("focusin", enterHandler);
+        element.addEventListener("focusout", leaveHandler);
+
         element.dataset._hoverSpeechAttached = "true";
       });
     }

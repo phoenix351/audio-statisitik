@@ -2,6 +2,9 @@
 Options +FollowSymLinks
 RewriteEngine On
 
+# Blokir akses ke file konfigurasi dan berkas database/log sensitif
+RedirectMatch 403 /\.(key|env|git|sql|log)$
+
 RewriteCond %{REQUEST_URI} !^/public/ 
 
 RewriteCond %{REQUEST_FILENAME} !-d

@@ -1423,6 +1423,13 @@
           active.isContentEditable);
 
       if (isTyping) return;
+
+      // Deteksi pemutar audio di layar
+      const bottomPlayer = document.getElementById("bottom-audio-player");
+      const isPlayerActive = bottomPlayer && !bottomPlayer.classList.contains("hidden");
+
+      // Jika pemutar audio aktif, biarkan tombol Spasi dikonsumsi oleh player
+      if (isPlayerActive) return;
       if (
         event.code == "Space" &&
         !event.shiftKey &&

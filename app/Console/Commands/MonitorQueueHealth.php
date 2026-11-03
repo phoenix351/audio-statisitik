@@ -125,8 +125,16 @@ class MonitorQueueHealth extends Command
         }
         
         // Clear old cache
-        Cache::flush();
-        $this->info("✅ Cleared cache");
+        // Menghapus cache progress dokumen macet saja secara selektif
+        $stuckDocuments = Document::where('status', 'processing')
+            ->where('processing_started_at', '<', now()->subHours(2))
+            ->get();
+
+        foreach ($stuckDocuments as $doc) {
+            Cache::forget("document_progress_{$doc->id}");
+            Cache::forget("document_progress_{$doc->id}_completed");
+        }
+        $this->info("✅ Cleared specific stuck document progress caches");
     }
     
     private function convertToBytes(string $value): int
