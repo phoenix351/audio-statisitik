@@ -31,8 +31,8 @@ echo "==> Mulai deploy dari ${REMOTE}/${BRANCH}..."
 if ! command -v composer >/dev/null 2>&1; then
     echo "==> Composer belum ada, memasang ke $HOME/bin/composer..."
     mkdir -p "$HOME/bin"
-    php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
-    php composer-setup.php --install-dir="$HOME/bin" --filename=composer
+    curl -fsSL https://getcomposer.org/installer -o composer-setup.php
+    php -d allow_url_fopen=1 composer-setup.php --install-dir="$HOME/bin" --filename=composer
     rm -f composer-setup.php
 fi
 
@@ -48,7 +48,8 @@ git pull --ff-only "$REMOTE" "$BRANCH"
 
 # 3. Install/update dependency PHP (production)
 echo "==> Menjalankan composer install..."
-COMPOSER_MEMORY_LIMIT=-1 composer install --no-dev --optimize-autoloader --no-interaction
+COMPOSER_BIN="$(command -v composer)"
+COMPOSER_MEMORY_LIMIT=-1 php -d allow_url_fopen=1 "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction
 
 # 4. Build aset frontend (Vite / Tailwind) memakai Node.js 22 cPanel
 if command -v npm >/dev/null 2>&1; then
