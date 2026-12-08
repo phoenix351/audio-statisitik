@@ -4,8 +4,8 @@ set -euo pipefail
 # ==============================================================================
 # Script Deploy Laravel (Audio Statistik) - cPanel BPS
 # Penggunaan:
-#   ./deploy.sh                  # pull dari bps main
-#   ./deploy.sh origin main      # pull dari remote & branch lain
+#   ./deploy.sh                  # otomatis pakai remote git.bps.go.id (atau origin) & branch main
+#   ./deploy.sh origin main      # tentukan remote & branch secara manual
 # ==============================================================================
 
 cd "$(dirname "$0")"
@@ -13,7 +13,12 @@ cd "$(dirname "$0")"
 # Tambahkan path Composer lokal ($HOME/bin) & Node.js 22 bawaan cPanel
 export PATH="$HOME/bin:/opt/cpanel/ea-nodejs22/bin:/opt/alt/alt-nodejs22/root/usr/bin:$PATH"
 
-REMOTE="${1:-bps}"
+if [ $# -ge 1 ]; then
+    REMOTE="$1"
+else
+    REMOTE="$(git remote -v | awk '/git\.bps\.go\.id/ {print $1; exit}')"
+    REMOTE="${REMOTE:-origin}"
+fi
 BRANCH="${2:-main}"
 
 IN_MAINTENANCE=false
