@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Add global middleware (only for web routes, not auth pages)
         $middleware->web(append: [
+            \App\Http\Middleware\PreventHtmlCaching::class,
             // \App\Http\Middleware\ConditionalLogVisitorMiddleware::class,
         ]);
         $middleware->redirectGuestsTo('/admin/login');

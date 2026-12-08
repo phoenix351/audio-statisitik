@@ -109,6 +109,16 @@
                                             <div class="text-xs text-gray-500">Monitor API & Queue</div>
                                         </div>
                                     </a>
+
+                                    <a href="{{ route('admin.password.edit') }}"
+                                        class="flex items-center px-4 py-3 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition-colors hover-sound {{ request()->routeIs('admin.password.*') ? 'bg-blue-50 text-blue-600' : '' }}"
+                                        role="menuitem">
+                                        <i class="fas fa-key mr-3 w-5 h-5" aria-hidden="true"></i>
+                                        <div>
+                                            <div class="font-medium text-sound">Ubah Password</div>
+                                            <div class="text-xs text-gray-500">Ganti kata sandi admin</div>
+                                        </div>
+                                    </a>
                                 </div>
 
                                 {{-- Logout Section --}}
@@ -205,6 +215,10 @@
                         <a href="{{ route('admin.api-monitor') }}"
                             class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('admin.api-monitor') ? 'text-blue-600 bg-blue-50' : '' }}">
                             <i class="fas fa-chart-line mr-2" aria-hidden="true"></i>API Monitor
+                        </a>
+                        <a href="{{ route('admin.password.edit') }}"
+                            class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('admin.password.*') ? 'text-blue-600 bg-blue-50' : '' }}">
+                            <i class="fas fa-key mr-2" aria-hidden="true"></i>Ubah Password
                         </a>
                     </div>
                 @else

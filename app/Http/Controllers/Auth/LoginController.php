@@ -47,14 +47,17 @@ class LoginController extends Controller
             $user = Auth::user();
             
             if ($user->isAdmin()) {
+                $request->session()->regenerate();
                 return redirect()->intended(route('admin.dashboard'))
                     ->with('success', 'Selamat datang, ' . $user->name . '!');
             } else {
                 // Regular users don't need to login, so log them out
                 Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
                 return back()->withErrors([
                     'email' => 'Akses ini khusus untuk admin. Pengguna biasa dapat mengakses website tanpa login.',
-                ]);
+                ])->withInput($request->only('email'));
             }
         }
 
@@ -102,7 +105,7 @@ class LoginController extends Controller
     protected function sendFailedLoginResponse(Request $request)
     {
         throw ValidationException::withMessages([
-            'email' => [trans('auth.failed')],
+            'email' => ['Email atau kata sandi salah.'],
         ]);
     }
 

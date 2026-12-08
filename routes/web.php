@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\ProgressController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\IndicatorController;
+use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\ApiMonitorController;
 use App\Http\Controllers\Admin\DocumentManagementController;
 use App\Http\Controllers\BPSDocumentController;
@@ -94,6 +95,8 @@ Route::post('/admin/login', [LoginController::class, 'login'])->middleware(['gue
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', SetDbActor::class, CheckInternalIp::class])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->middleware(CheckInternalIp::class)->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
+    Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/bps-documents', [BPSDocumentController::class, 'index'])
         ->name('bps-documents.index');
 

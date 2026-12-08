@@ -788,7 +788,6 @@
                 }
             });
         </script>
-    @endpush
         <script>
             document.addEventListener('DOMContentLoaded', function() {
                 // Wait for a short delay to ensure all scripts are loaded

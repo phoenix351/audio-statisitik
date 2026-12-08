@@ -5,6 +5,24 @@
 @section('content')
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
+        @if (session('success'))
+            <div class="mb-6 bg-green-50 border border-green-200 rounded-lg p-4" role="alert">
+                <div class="flex items-center">
+                    <i class="fas fa-check-circle text-green-400 mr-3" aria-hidden="true"></i>
+                    <div class="text-sm text-green-800">{{ session('success') }}</div>
+                </div>
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div class="mb-6 bg-red-50 border border-red-200 rounded-lg p-4" role="alert">
+                <div class="flex items-center">
+                    <i class="fas fa-exclamation-circle text-red-400 mr-3" aria-hidden="true"></i>
+                    <div class="text-sm text-red-800">{{ session('error') }}</div>
+                </div>
+            </div>
+        @endif
+
         <!-- Hero Section -->
         <div class="text-center mb-12">
             <div class="inline-flex items-center justify-center w-20 h-20 bg-blue-100 rounded-full mb-6">

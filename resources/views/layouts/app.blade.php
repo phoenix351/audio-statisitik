@@ -100,7 +100,46 @@
         </div>
     </div>
 
-    <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
+    <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2">
+        @if (session('success'))
+            <div class="flash-toast flex items-center gap-3 bg-green-50 border border-green-300 text-green-800 px-4 py-3 rounded-lg shadow-lg max-w-sm"
+                role="alert">
+                <i class="fas fa-check-circle text-green-500 flex-shrink-0" aria-hidden="true"></i>
+                <span class="text-sm font-medium">{{ session('success') }}</span>
+                <button type="button" onclick="this.parentElement.remove()"
+                    class="ml-auto text-green-600 hover:text-green-800 focus:outline-none" aria-label="Tutup notifikasi">
+                    <i class="fas fa-times text-xs" aria-hidden="true"></i>
+                </button>
+            </div>
+        @endif
+        @if (session('error'))
+            <div class="flash-toast flex items-center gap-3 bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-lg shadow-lg max-w-sm"
+                role="alert">
+                <i class="fas fa-exclamation-circle text-red-500 flex-shrink-0" aria-hidden="true"></i>
+                <span class="text-sm font-medium">{{ session('error') }}</span>
+                <button type="button" onclick="this.parentElement.remove()"
+                    class="ml-auto text-red-600 hover:text-red-800 focus:outline-none" aria-label="Tutup notifikasi">
+                    <i class="fas fa-times text-xs" aria-hidden="true"></i>
+                </button>
+            </div>
+        @endif
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('#toast-container .flash-toast').forEach(function(toast) {
+                setTimeout(function() {
+                    toast.style.transition = 'opacity 0.4s ease';
+                    toast.style.opacity = '0';
+                    setTimeout(function() {
+                        toast.remove();
+                    }, 400);
+                }, 5000);
+            });
+        });
+    </script>
+
+    @stack('scripts')
 
 </body>
 

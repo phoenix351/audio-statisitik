@@ -19,7 +19,7 @@
                 <p class="text-gray-600">Kelola dokumen dan sistem Audio Statistik</p>
             </div>
 
-            <form method="POST" action="{{ route('admin.login') }}" class="mt-8 space-y-6">
+            <form method="POST" action="{{ route('admin.login.post') }}" class="mt-8 space-y-6">
                 @csrf
 
                 @if ($errors->any())
@@ -34,6 +34,15 @@
                                     @endforeach
                                 </ul>
                             </div>
+                        </div>
+                    </div>
+                @endif
+
+                @if (session('error'))
+                    <div class="bg-red-50 border border-red-200 rounded-lg p-4" role="alert">
+                        <div class="flex">
+                            <i class="fas fa-exclamation-circle text-red-400 mr-3 mt-1" aria-hidden="true"></i>
+                            <div class="text-sm text-red-800">{{ session('error') }}</div>
                         </div>
                     </div>
                 @endif
