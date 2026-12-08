@@ -639,6 +639,10 @@
                             totalFailed += chunk.length;
                             appendProgressLog(`Error jaringan pada batch: ${err.message}`, 'error');
                         }
+
+                        if (i + chunkSize < ids.length) {
+                            await new Promise(resolve => setTimeout(resolve, 500));
+                        }
                     }
 
                     progressBar.style.width = '100%';

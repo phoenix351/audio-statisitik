@@ -451,7 +451,7 @@ class DocumentManagementController extends Controller
 
         $url = "{$baseUrl}/view/model/{$model}/lang/ind/domain/{$domain}/id/{$bpsId}/key/{$key}/";
 
-        $response = Http::withoutVerifying()->timeout(15)->get($url);
+        $response = $this->bpsHttpClient(timeout: 15, retries: 3, verify: false)->get($url);
 
         if (!$response->successful()) {
             throw new \Exception("Gagal menghubungi API BPS (HTTP {$response->status()}).");
@@ -825,6 +825,9 @@ class DocumentManagementController extends Controller
                     'title'     => $document->title,
                     'cover_url' => $document->cover_url,
                 ];
+
+                // Beri jeda singkat agar tidak memicu rate limit / connection reset dari API BPS (60 req/menit)
+                usleep(350000);
             } catch (\Throwable $e) {
                 Log::error('Bulk sync BPS API failed', [
                     'document_id' => $document->id,
@@ -993,11 +996,12 @@ class DocumentManagementController extends Controller
 
         if (Str::startsWith($path, ['http://', 'https://'])) {
             try {
-                $verify = config('audio_pipeline.http_verify', true);
-                $response = Http::withOptions(['verify' => $verify])->timeout(6)->head($path);
+                $verify = (bool) config('audio_pipeline.http_verify', true);
+                $client = $this->bpsHttpClient(timeout: 8, retries: 2, verify: $verify, accept: 'image/*,*/*;q=0.8');
+                $response = $client->head($path);
 
                 if ($response->status() === 405) {
-                    $response = Http::withOptions(['verify' => $verify])->timeout(6)->get($path);
+                    $response = $this->bpsHttpClient(timeout: 8, retries: 2, verify: $verify, accept: 'image/*,*/*;q=0.8')->get($path);
                 }
 
                 if (!$response->successful()) {
@@ -1016,6 +1020,32 @@ class DocumentManagementController extends Controller
         }
 
         return !Storage::disk('documents')->exists($path);
+    }
+
+    /**
+     * Build a hardened HTTP client for BPS API/cover requests.
+     * Forces HTTP/1.1, closes keep-alive sockets, sets User-Agent, and retries transient resets.
+     */
+    protected function bpsHttpClient(
+        int $timeout = 15,
+        int $retries = 3,
+        bool $verify = false,
+        string $accept = 'application/json, */*;q=0.8'
+    ) {
+        return Http::withOptions([
+            'verify' => $verify,
+            'curl'   => [
+                CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            ],
+        ])
+            ->withHeaders([
+                'User-Agent' => config('app.name', 'AudioStatistik') . ' bps-sync/1.0',
+                'Accept'     => $accept,
+                'Connection' => 'close',
+            ])
+            ->connectTimeout(10)
+            ->timeout($timeout)
+            ->retry($retries, 1000, null, throw: false);
     }
 
     /**
