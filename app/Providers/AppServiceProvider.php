@@ -16,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Register custom services
+        // Register custom services (constructor semuanya ringan & tidak melempar)
         $this->app->singleton(TextExtractionService::class, function ($app) {
             return new TextExtractionService();
         });

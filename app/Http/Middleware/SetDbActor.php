@@ -17,7 +17,9 @@ class SetDbActor
      */
     public function handle(Request $request, Closure $next): Response
     {
-        DB::statement('SET @actor_id := ?', [Auth::id()]);
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET @actor_id := ?', [Auth::id()]);
+        }
         return $next($request);
     }
 }

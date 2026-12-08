@@ -28,6 +28,7 @@ class Document extends Model
         'cover_path',
         'cover_mime_type',
         'extracted_text',
+        'summary',
         'mp3_path',
         'flac_path',
         'audio_duration',
@@ -135,12 +136,13 @@ class Document extends Model
     // Helper methods
     public function hasAudio(): bool
     {
-        return !empty($this->mp3_path) && !empty($this->flac_path);
+        // Pipeline baru hanya menghasilkan MP3 (FLAC tidak lagi dibuat)
+        return !empty($this->mp3_path);
     }
 
     public function hasCover(): bool
     {
-        return !empty($this->cover_image);
+        return !empty($this->cover_path) || !empty($this->cover_image);
     }
 
     public function getAudioDurationFormatted(): string
@@ -203,11 +205,7 @@ class Document extends Model
 
         // Include indicator data
         if ($this->relationLoaded('indicator')) {
-            if (isset($this->indicator)) {
-
-                $array['indicator'] = $this->indicator->toArray();
-            }
-            $array['indicator'] = "belum ada";
+            $array['indicator'] = $this->indicator ? $this->indicator->toArray() : 'belum ada';
         }
 
         return $array;

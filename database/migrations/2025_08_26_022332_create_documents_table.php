@@ -53,11 +53,13 @@ return new class extends Migration
             $table->index(['created_at']);
         });
 
-        // Ubah kolom binary ke MEDIUMBLOB / LONGBLOB sesuai kebutuhan
-        DB::statement("ALTER TABLE documents MODIFY file_content LONGBLOB NULL");
-        DB::statement("ALTER TABLE documents MODIFY cover_image MEDIUMBLOB NULL");
-        DB::statement("ALTER TABLE documents MODIFY mp3_content LONGBLOB NULL");
-        DB::statement("ALTER TABLE documents MODIFY flac_content LONGBLOB NULL");
+        // Ubah kolom binary ke MEDIUMBLOB / LONGBLOB sesuai kebutuhan (khusus MySQL)
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE documents MODIFY file_content LONGBLOB NULL");
+            DB::statement("ALTER TABLE documents MODIFY cover_image MEDIUMBLOB NULL");
+            DB::statement("ALTER TABLE documents MODIFY mp3_content LONGBLOB NULL");
+            DB::statement("ALTER TABLE documents MODIFY flac_content LONGBLOB NULL");
+        }
     }
 
     public function down()

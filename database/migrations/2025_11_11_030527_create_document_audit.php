@@ -25,10 +25,16 @@ return new class extends Migration
             $table->index(['document_id', 'occurred_at'], 'idx_doc_time');
         });
 
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
         // (Optional) clean up first to make re-runs idempotent
-        DB::unprepared('DROP TRIGGER IF EXISTS documents_bi;');
-        DB::unprepared('DROP TRIGGER IF EXISTS documents_bu;');
-        DB::unprepared('DROP TRIGGER IF EXISTS documents_bd;');
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS documents_bi;');
+            DB::unprepared('DROP TRIGGER IF EXISTS documents_bu;');
+            DB::unprepared('DROP TRIGGER IF EXISTS documents_bd;');
+        }
 
         // BEFORE INSERT
         DB::unprepared(<<<'SQL'
@@ -98,9 +104,11 @@ SQL);
      */
     public function down(): void
     {
-        DB::unprepared('DROP TRIGGER IF EXISTS documents_bi;');
-        DB::unprepared('DROP TRIGGER IF EXISTS documents_bu;');
-        DB::unprepared('DROP TRIGGER IF EXISTS documents_bd;');
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS documents_bi;');
+            DB::unprepared('DROP TRIGGER IF EXISTS documents_bu;');
+            DB::unprepared('DROP TRIGGER IF EXISTS documents_bd;');
+        }
         Schema::dropIfExists('document_audit');
     }
 };
