@@ -106,4 +106,21 @@ class AdminAuthAndDocumentsViewTest extends TestCase
         $response->assertSee('Anda telah berhasil logout.');
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
+
+    public function test_admin_logout_behind_https_proxy_redirects_to_https(): void
+    {
+        $admin = $this->createAdmin();
+
+        $response = $this->actingAs($admin)
+            ->withServerVariables([
+                'REMOTE_ADDR' => '127.0.0.1',
+                'HTTP_X_FORWARDED_PROTO' => 'https',
+                'HTTP_X_FORWARDED_HOST' => 'austat.web.bps.go.id',
+                'HTTP_HOST' => 'austat.web.bps.go.id',
+            ])
+            ->post('/admin/logout');
+
+        $response->assertStatus(302);
+        $this->assertStringStartsWith('https://austat.web.bps.go.id', (string) $response->headers->get('Location'));
+    }
 }

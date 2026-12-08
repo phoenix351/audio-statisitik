@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use App\Services\TextToSpeechService;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Queue\Events\JobFailed;
 use App\Services\TextExtractionService;
 use Illuminate\Support\ServiceProvider;
@@ -29,7 +30,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->environment('production')) {
-            // \URL::forceScheme('https');
+            URL::forceScheme('https');
         }
 
         // Enhanced PHP settings for document processing
