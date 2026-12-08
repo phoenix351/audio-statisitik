@@ -78,10 +78,68 @@
         <!-- Documents Table -->
         <div class="bg-white rounded-lg shadow-sm overflow-hidden">
             @if ($documents->count() > 0)
+                <!-- Bulk Action Toolbar -->
+                <div class="px-6 py-4 bg-gray-50 border-b border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div class="flex flex-wrap items-center gap-3 text-sm">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-blue-50 text-blue-800 font-medium">
+                            Terpilih: <span id="selected-count" class="ml-1 font-bold">0</span>
+                        </span>
+                        <span id="selection-mode-badge"
+                            class="inline-flex items-center px-2.5 py-1 rounded-md bg-gray-100 text-gray-700 text-xs font-medium">
+                            Belum ada pilihan
+                        </span>
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-red-50 text-red-700 text-xs font-medium">
+                            <i class="fas fa-image mr-1.5" aria-hidden="true"></i>
+                            Cover gagal di halaman ini: <span id="broken-cover-count" class="ml-1 font-bold">0</span>
+                        </span>
+                        <button type="button" id="btn-select-broken-page"
+                            class="inline-flex items-center px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-medium rounded-md transition-colors">
+                            <i class="fas fa-filter mr-1.5 text-orange-500" aria-hidden="true"></i>
+                            Pilah Cover Gagal (Halaman Ini)
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="inline-flex items-center text-xs text-gray-700 mr-2 cursor-pointer select-none">
+                            <input type="checkbox" id="only-broken-covers-toggle"
+                                class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 mr-1.5" checked>
+                            <span>Otomatis pilah hanya cover gagal muat</span>
+                        </label>
+
+                        <button type="button" id="btn-bulk-sync-api" disabled
+                            class="inline-flex items-center px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 disabled:cursor-not-allowed text-white text-xs font-medium rounded-lg transition-colors">
+                            <i class="fas fa-sync-alt mr-1.5" aria-hidden="true"></i>
+                            Sync API (Konten + Cover)
+                        </button>
+
+                        <button type="button" id="btn-scan-all-broken"
+                            class="inline-flex items-center px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"
+                            title="Pindai semua halaman sesuai filter aktif dan sync hanya dokumen yang cover-nya gagal muat">
+                            <i class="fas fa-globe mr-1.5" aria-hidden="true"></i>
+                            Sync Semua Cover Gagal
+                        </button>
+
+                        <button type="button" id="btn-bulk-reprocess-audio" disabled
+                            class="inline-flex items-center px-3 py-2 bg-orange-600 hover:bg-orange-700 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white text-xs font-medium rounded-lg transition-colors">
+                            <i class="fas fa-redo mr-1.5" aria-hidden="true"></i>
+                            Sync API + Update Audio (Maks 10)
+                        </button>
+                    </div>
+                </div>
+                <div id="audio-guard-hint" class="hidden px-6 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800">
+                    <i class="fas fa-info-circle mr-1" aria-hidden="true"></i>
+                    <span id="audio-guard-hint-text"></span>
+                </div>
+
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
+                                <th scope="col" class="px-4 py-3 text-left">
+                                    <input type="checkbox" id="select-all-sync"
+                                        class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                        title="Pilih Semua (Hanya untuk Sync API Konten + Cover)">
+                                </th>
                                 <th scope="col"
                                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider text-hover">
                                     Dokumen
@@ -113,16 +171,40 @@
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
                             @foreach ($documents as $document)
-                                <tr class="hover:bg-gray-50">
+                                <tr class="hover:bg-gray-50 document-row"
+                                    data-document-id="{{ $document->id }}"
+                                    data-cover-failed="{{ empty($document->cover_url) ? '1' : '0' }}">
+                                    <td class="px-4 py-4">
+                                        <input type="checkbox"
+                                            class="doc-row-checkbox rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                            value="{{ $document->id }}"
+                                            data-title="{{ $document->title }}"
+                                            data-status="{{ $document->status }}"
+                                            data-has-audio="{{ $document->mp3_path ? '1' : '0' }}"
+                                            aria-label="Pilih {{ $document->title }}">
+                                    </td>
                                     <td class="px-6 py-4">
                                         <div class="flex items-center">
-                                            <img class="h-10 w-8 rounded object-cover mr-3"
-                                                src="{{ $document->cover_url }}" alt="Cover">
+                                            <div class="relative mr-3 flex-shrink-0">
+                                                @if ($document->cover_url)
+                                                    <img class="h-10 w-8 rounded object-cover doc-cover-img bg-gray-100"
+                                                        src="{{ $document->cover_url }}" alt="Cover">
+                                                @else
+                                                    <div class="h-10 w-8 rounded bg-red-50 border border-red-200 flex items-center justify-center text-red-400">
+                                                        <i class="fas fa-image text-xs" aria-hidden="true"></i>
+                                                    </div>
+                                                @endif
+                                            </div>
                                             <div>
                                                 <div class="text-sm font-medium text-gray-900 text-hover">
                                                     {{ Str::limit($document->title, 50) }}</div>
-                                                <div class="text-sm text-gray-500 text-hover">
-                                                    {{ $document->creator->name ?? 'Unknown' }}</div>
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-sm text-gray-500 text-hover">
+                                                        {{ $document->creator->name ?? 'Unknown' }}</span>
+                                                    <span class="cover-failed-badge {{ empty($document->cover_url) ? '' : 'hidden' }} inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-700">
+                                                        Cover Gagal
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
                                     </td>
@@ -199,8 +281,8 @@
                                                     @csrf
                                                     <button type="submit"
                                                         class="text-orange-600 hover:text-orange-700 p-1 hover-sound"
-                                                        title="Proses Ulang"
-                                                        onclick="return confirm('Proses ulang dokumen ini?')">
+                                                        title="Proses Ulang (Sync API & Audio)"
+                                                        onclick="return confirm('Proses ulang dokumen ini (termasuk sinkronisasi data & berkas dari API BPS jika tersedia)?')">
                                                         <i class="fas fa-redo" aria-hidden="true"></i>
                                                     </button>
                                                 </form>
@@ -245,7 +327,468 @@
         </div>
     </div>
 
+    <!-- Modal Konfirmasi Sync API + Update Audio (Manual Maks 10) -->
+    <div id="bulk-audio-confirm-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
+            <div class="flex items-start gap-3 mb-4">
+                <div class="w-10 h-10 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center flex-shrink-0">
+                    <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900">Konfirmasi Sync API + Update Audio</h3>
+                    <p class="text-xs text-gray-600 mt-1">
+                        Proses ini akan menyinkronkan data BPS dan <strong>menggenerasi ulang audio</strong> menggunakan kuota API Gemini & TTS.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <div class="text-xs font-semibold text-gray-700 mb-2">
+                    Dokumen terpilih (<span id="confirm-audio-count">0</span>/10):
+                </div>
+                <ul id="confirm-audio-list" class="max-h-48 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-lg text-xs"></ul>
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <button type="button" id="btn-cancel-audio-modal"
+                    class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium rounded-lg">
+                    Batal
+                </button>
+                <button type="button" id="btn-confirm-audio-modal"
+                    class="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-medium rounded-lg">
+                    Ya, Proses Ulang Audio
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Progress & Hasil Batch -->
+    <div id="bulk-progress-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-xl w-full p-6">
+            <h3 id="bulk-progress-title" class="text-lg font-bold text-gray-900 mb-2">Memproses Dokumen...</h3>
+            <p id="bulk-progress-subtitle" class="text-xs text-gray-600 mb-4">Mohon tunggu, jangan tutup halaman ini.</p>
+
+            <div class="w-full bg-gray-200 rounded-full h-2.5 mb-2">
+                <div id="bulk-progress-bar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div id="bulk-progress-percent" class="text-xs text-gray-500 mb-4">0%</div>
+
+            <div id="bulk-progress-summary" class="hidden grid grid-cols-3 gap-2 mb-4 text-center text-xs">
+                <div class="bg-green-50 border border-green-200 rounded-lg p-2">
+                    <div class="font-bold text-green-700 text-base" id="summary-success-count">0</div>
+                    <div class="text-green-700" id="summary-success-label">Berhasil</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-2">
+                    <div class="font-bold text-gray-700 text-base" id="summary-skipped-count">0</div>
+                    <div class="text-gray-600">Dilewati</div>
+                </div>
+                <div class="bg-red-50 border border-red-200 rounded-lg p-2">
+                    <div class="font-bold text-red-700 text-base" id="summary-failed-count">0</div>
+                    <div class="text-red-700">Gagal</div>
+                </div>
+            </div>
+
+            <div id="bulk-progress-log" class="max-h-48 overflow-y-auto bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs space-y-1 mb-4"></div>
+
+            <div class="flex justify-end">
+                <button type="button" id="btn-close-progress-modal" disabled
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-xs font-medium rounded-lg">
+                    Tutup & Muat Ulang
+                </button>
+            </div>
+        </div>
+    </div>
+
     @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const MAX_AUDIO_BULK = 10;
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                const selectAllCb = document.getElementById('select-all-sync');
+                const rowCheckboxes = Array.from(document.querySelectorAll('.doc-row-checkbox'));
+                const btnSelectBrokenPage = document.getElementById('btn-select-broken-page');
+                const onlyBrokenToggle = document.getElementById('only-broken-covers-toggle');
+                const btnBulkSyncApi = document.getElementById('btn-bulk-sync-api');
+                const btnScanAllBroken = document.getElementById('btn-scan-all-broken');
+                const btnBulkReprocessAudio = document.getElementById('btn-bulk-reprocess-audio');
+                const selectedCountEl = document.getElementById('selected-count');
+                const brokenCoverCountEl = document.getElementById('broken-cover-count');
+                const selectionModeBadge = document.getElementById('selection-mode-badge');
+                const audioGuardHint = document.getElementById('audio-guard-hint');
+                const audioGuardHintText = document.getElementById('audio-guard-hint-text');
+
+                let selectionSource = 'none'; // 'none' | 'manual' | 'select_all'
+
+                function markCoverFailed(row) {
+                    if (!row) return;
+                    row.dataset.coverFailed = '1';
+                    const badge = row.querySelector('.cover-failed-badge');
+                    if (badge) badge.classList.remove('hidden');
+                    updateBrokenCoverCount();
+                }
+
+                function updateBrokenCoverCount() {
+                    if (!brokenCoverCountEl) return;
+                    const count = document.querySelectorAll('.document-row[data-cover-failed="1"]').length;
+                    brokenCoverCountEl.textContent = String(count);
+                }
+
+                // Deteksi gambar cover yang gagal muat
+                document.querySelectorAll('.doc-cover-img').forEach(img => {
+                    const row = img.closest('.document-row');
+                    img.addEventListener('error', () => markCoverFailed(row));
+                    if (img.complete && img.naturalWidth === 0) {
+                        markCoverFailed(row);
+                    }
+                });
+                updateBrokenCoverCount();
+
+                function getSelectedCheckboxes() {
+                    return rowCheckboxes.filter(cb => cb.checked);
+                }
+
+                function updateSelectionUI() {
+                    const selected = getSelectedCheckboxes();
+                    const count = selected.length;
+
+                    if (count === 0) {
+                        selectionSource = 'none';
+                    }
+
+                    if (selectedCountEl) selectedCountEl.textContent = String(count);
+                    if (selectAllCb) {
+                        selectAllCb.checked = count > 0 && count === rowCheckboxes.length;
+                        selectAllCb.indeterminate = count > 0 && count < rowCheckboxes.length;
+                    }
+
+                    if (btnBulkSyncApi) {
+                        btnBulkSyncApi.disabled = count === 0;
+                    }
+
+                    // Aturan ketat untuk Update Audio: hanya centang manual, maks 10
+                    let audioAllowed = false;
+                    let hint = '';
+
+                    if (selectionSource === 'select_all' && count > 0) {
+                        hint = 'Mode Pilih Semua / Pilah Cover Gagal aktif: tombol Update Audio dinonaktifkan (hanya mendukung centang manual maksimal 10 dokumen).';
+                        if (selectionModeBadge) {
+                            selectionModeBadge.textContent = 'Pilih Semua (Hanya Sync API)';
+                            selectionModeBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 text-xs font-medium';
+                        }
+                    } else if (selectionSource === 'manual' && count > MAX_AUDIO_BULK) {
+                        hint = `Terpilih ${count} dokumen secara manual. Maksimal ${MAX_AUDIO_BULK} dokumen untuk Update Audio demi menghemat kuota token.`;
+                        if (selectionModeBadge) {
+                            selectionModeBadge.textContent = `Manual (${count} — melebihi batas Audio 10)`;
+                            selectionModeBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 text-xs font-medium';
+                        }
+                    } else if (selectionSource === 'manual' && count >= 1) {
+                        audioAllowed = true;
+                        if (selectionModeBadge) {
+                            selectionModeBadge.textContent = `Centang Manual (${count}/${MAX_AUDIO_BULK} Audio)`;
+                            selectionModeBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-medium';
+                        }
+                    } else {
+                        if (selectionModeBadge) {
+                            selectionModeBadge.textContent = 'Belum ada pilihan';
+                            selectionModeBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-md bg-gray-100 text-gray-700 text-xs font-medium';
+                        }
+                    }
+
+                    if (btnBulkReprocessAudio) {
+                        btnBulkReprocessAudio.disabled = !audioAllowed;
+                    }
+                    if (audioGuardHint && audioGuardHintText) {
+                        if (hint) {
+                            audioGuardHintText.textContent = hint;
+                            audioGuardHint.classList.remove('hidden');
+                        } else {
+                            audioGuardHint.classList.add('hidden');
+                        }
+                    }
+                }
+
+                rowCheckboxes.forEach(cb => {
+                    cb.addEventListener('change', () => {
+                        selectionSource = 'manual';
+                        updateSelectionUI();
+                    });
+                });
+
+                if (selectAllCb) {
+                    selectAllCb.addEventListener('change', function() {
+                        const checked = this.checked;
+                        rowCheckboxes.forEach(cb => {
+                            cb.checked = checked;
+                        });
+                        selectionSource = checked ? 'select_all' : 'none';
+                        if (checked && onlyBrokenToggle) {
+                            onlyBrokenToggle.checked = true;
+                        }
+                        updateSelectionUI();
+                    });
+                }
+
+                if (btnSelectBrokenPage) {
+                    btnSelectBrokenPage.addEventListener('click', function() {
+                        let matched = 0;
+                        rowCheckboxes.forEach(cb => {
+                            const row = cb.closest('.document-row');
+                            const isBroken = row && row.dataset.coverFailed === '1';
+                            cb.checked = !!isBroken;
+                            if (isBroken) matched++;
+                        });
+                        selectionSource = matched > 0 ? 'select_all' : 'none';
+                        if (onlyBrokenToggle) onlyBrokenToggle.checked = true;
+                        updateSelectionUI();
+                        if (matched === 0) {
+                            alert('Tidak ada cover yang terdeteksi gagal muat pada halaman ini.');
+                        }
+                    });
+                }
+
+                // Modal helpers
+                const progressModal = document.getElementById('bulk-progress-modal');
+                const progressTitle = document.getElementById('bulk-progress-title');
+                const progressSubtitle = document.getElementById('bulk-progress-subtitle');
+                const progressBar = document.getElementById('bulk-progress-bar');
+                const progressPercent = document.getElementById('bulk-progress-percent');
+                const progressSummary = document.getElementById('bulk-progress-summary');
+                const summarySuccessCount = document.getElementById('summary-success-count');
+                const summarySuccessLabel = document.getElementById('summary-success-label');
+                const summarySkippedCount = document.getElementById('summary-skipped-count');
+                const summaryFailedCount = document.getElementById('summary-failed-count');
+                const progressLog = document.getElementById('bulk-progress-log');
+                const btnCloseProgress = document.getElementById('btn-close-progress-modal');
+
+                if (btnCloseProgress) {
+                    btnCloseProgress.addEventListener('click', () => window.location.reload());
+                }
+
+                function openProgressModal(title, successLabel) {
+                    progressTitle.textContent = title;
+                    progressSubtitle.textContent = 'Mohon tunggu, jangan tutup halaman ini...';
+                    progressBar.style.width = '0%';
+                    progressPercent.textContent = '0%';
+                    progressSummary.classList.add('hidden');
+                    summarySuccessLabel.textContent = successLabel;
+                    summarySuccessCount.textContent = '0';
+                    summarySkippedCount.textContent = '0';
+                    summaryFailedCount.textContent = '0';
+                    progressLog.innerHTML = '';
+                    btnCloseProgress.disabled = true;
+                    progressModal.classList.remove('hidden');
+                }
+
+                function appendProgressLog(text, tone = 'info') {
+                    const div = document.createElement('div');
+                    div.className = tone === 'error'
+                        ? 'text-red-700'
+                        : tone === 'success'
+                            ? 'text-green-700'
+                            : 'text-gray-600';
+                    div.textContent = text;
+                    progressLog.appendChild(div);
+                    progressLog.scrollTop = progressLog.scrollHeight;
+                }
+
+                async function runSyncBatches(ids, onlyBrokenCovers, modalTitle) {
+                    if (!ids || ids.length === 0) {
+                        alert('Tidak ada dokumen yang perlu disinkronkan.');
+                        return;
+                    }
+
+                    openProgressModal(modalTitle, 'Diperbarui');
+                    const chunkSize = 10;
+                    let totalUpdated = 0, totalSkipped = 0, totalFailed = 0;
+
+                    for (let i = 0; i < ids.length; i += chunkSize) {
+                        const chunk = ids.slice(i, i + chunkSize);
+                        const pct = Math.round(((i) / ids.length) * 100);
+                        progressBar.style.width = pct + '%';
+                        progressPercent.textContent = `Memproses ${Math.min(i + chunk.length, ids.length)} dari ${ids.length} dokumen (${pct}%)`;
+
+                        try {
+                            const res = await fetch("{{ route('admin.documents.bulk-sync-api') }}", {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': csrfToken,
+                                    'Accept': 'application/json'
+                                },
+                                body: JSON.stringify({
+                                    document_ids: chunk,
+                                    only_broken_covers: onlyBrokenCovers
+                                })
+                            });
+
+                            const data = await res.json();
+                            if (!res.ok || !data.success) {
+                                totalFailed += chunk.length;
+                                appendProgressLog(`Batch gagal: ${data.message || 'HTTP ' + res.status}`, 'error');
+                                continue;
+                            }
+
+                            totalUpdated += data.summary.updated;
+                            totalSkipped += data.summary.skipped;
+                            totalFailed += data.summary.failed;
+
+                            (data.updated || []).forEach(u => appendProgressLog(`✓ Updated: ${u.title}`, 'success'));
+                            (data.skipped || []).forEach(s => appendProgressLog(`- Dilewati: ${s.title} (${s.reason})`, 'info'));
+                            (data.failed || []).forEach(f => appendProgressLog(`✗ Gagal: ${f.title} (${f.message})`, 'error'));
+                        } catch (err) {
+                            totalFailed += chunk.length;
+                            appendProgressLog(`Error jaringan pada batch: ${err.message}`, 'error');
+                        }
+                    }
+
+                    progressBar.style.width = '100%';
+                    progressPercent.textContent = '100% — Selesai';
+                    progressSubtitle.textContent = 'Sinkronisasi API selesai.';
+                    summarySuccessCount.textContent = String(totalUpdated);
+                    summarySkippedCount.textContent = String(totalSkipped);
+                    summaryFailedCount.textContent = String(totalFailed);
+                    progressSummary.classList.remove('hidden');
+                    btnCloseProgress.disabled = false;
+                }
+
+                if (btnBulkSyncApi) {
+                    btnBulkSyncApi.addEventListener('click', function() {
+                        const onlyBroken = onlyBrokenToggle ? onlyBrokenToggle.checked : true;
+                        let selected = getSelectedCheckboxes();
+                        let ids = [];
+
+                        if (onlyBroken) {
+                            ids = selected
+                                .filter(cb => cb.closest('.document-row')?.dataset.coverFailed === '1')
+                                .map(cb => Number(cb.value));
+
+                            if (ids.length === 0) {
+                                alert('Tidak ada dokumen terpilih yang cover-nya terdeteksi gagal muat. Nonaktifkan filter "Otomatis pilah hanya cover gagal muat" jika ingin memaksa sync semua item terpilih.');
+                                return;
+                            }
+                        } else {
+                            ids = selected.map(cb => Number(cb.value));
+                        }
+
+                        runSyncBatches(ids, onlyBroken, 'Sync API (Konten + Cover)');
+                    });
+                }
+
+                if (btnScanAllBroken) {
+                    btnScanAllBroken.addEventListener('click', async function() {
+                        if (!confirm('Pindai semua dokumen sesuai filter saat ini dan perbarui konten + cover untuk dokumen yang cover-nya gagal muat? (Audio tidak akan diubah)')) {
+                            return;
+                        }
+                        const params = new URLSearchParams(window.location.search);
+                        const url = "{{ route('admin.documents.broken-cover-ids') }}" + (params.toString() ? '?' + params.toString() : '');
+
+                        try {
+                            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                            const data = await res.json();
+                            if (!res.ok || !data.success) {
+                                alert(data.message || 'Gagal mengambil daftar kandidat dokumen.');
+                                return;
+                            }
+                            if (!data.ids || data.ids.length === 0) {
+                                alert('Tidak ada dokumen ber-API BPS yang cocok dengan filter.');
+                                return;
+                            }
+                            await runSyncBatches(data.ids, true, 'Sync Semua Cover Gagal (Semua Halaman)');
+                        } catch (err) {
+                            alert('Gagal memindai dokumen: ' + err.message);
+                        }
+                    });
+                }
+
+                // Modal Konfirmasi Update Audio (Manual Maks 10)
+                const audioConfirmModal = document.getElementById('bulk-audio-confirm-modal');
+                const confirmAudioCount = document.getElementById('confirm-audio-count');
+                const confirmAudioList = document.getElementById('confirm-audio-list');
+                const btnCancelAudioModal = document.getElementById('btn-cancel-audio-modal');
+                const btnConfirmAudioModal = document.getElementById('btn-confirm-audio-modal');
+
+                if (btnBulkReprocessAudio) {
+                    btnBulkReprocessAudio.addEventListener('click', function() {
+                        const selected = getSelectedCheckboxes();
+                        if (selectionSource !== 'manual' || selected.length === 0 || selected.length > MAX_AUDIO_BULK) {
+                            return;
+                        }
+
+                        confirmAudioCount.textContent = String(selected.length);
+                        confirmAudioList.innerHTML = '';
+                        selected.forEach(cb => {
+                            const li = document.createElement('li');
+                            li.className = 'px-3 py-2 flex items-center justify-between gap-2';
+                            const hasAudio = cb.dataset.hasAudio === '1';
+                            const badge = hasAudio
+                                ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium flex-shrink-0">Sudah ada audio</span>'
+                                : '<span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-medium flex-shrink-0">Belum ada audio</span>';
+                            const titleSpan = document.createElement('span');
+                            titleSpan.className = 'text-gray-800 truncate';
+                            titleSpan.textContent = cb.dataset.title || ('Dokumen #' + cb.value);
+                            li.appendChild(titleSpan);
+                            li.insertAdjacentHTML('beforeend', badge);
+                            confirmAudioList.appendChild(li);
+                        });
+
+                        audioConfirmModal.classList.remove('hidden');
+                    });
+                }
+
+                if (btnCancelAudioModal) {
+                    btnCancelAudioModal.addEventListener('click', () => audioConfirmModal.classList.add('hidden'));
+                }
+
+                if (btnConfirmAudioModal) {
+                    btnConfirmAudioModal.addEventListener('click', async function() {
+                        audioConfirmModal.classList.add('hidden');
+                        const ids = getSelectedCheckboxes().map(cb => Number(cb.value));
+
+                        openProgressModal('Sync API + Update Audio', 'Diantrekan');
+                        progressBar.style.width = '50%';
+                        progressPercent.textContent = `Mengirim ${ids.length} dokumen ke antrean...`;
+
+                        try {
+                            const res = await fetch("{{ route('admin.documents.bulk-reprocess') }}", {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': csrfToken,
+                                    'Accept': 'application/json'
+                                },
+                                body: JSON.stringify({
+                                    selection_mode: 'manual',
+                                    document_ids: ids
+                                })
+                            });
+                            const data = await res.json();
+
+                            if (!res.ok || !data.success) {
+                                appendProgressLog(`Gagal: ${data.message || 'HTTP ' + res.status}`, 'error');
+                                summaryFailedCount.textContent = String(ids.length);
+                            } else {
+                                summarySuccessCount.textContent = String(data.summary.queued);
+                                summarySkippedCount.textContent = String(data.summary.skipped);
+                                summaryFailedCount.textContent = String(data.summary.failed);
+                                (data.queued || []).forEach(q => appendProgressLog(`✓ Diantrekan: ${q.title}`, 'success'));
+                                (data.skipped || []).forEach(s => appendProgressLog(`- Dilewati: ${s.title} (${s.reason})`, 'info'));
+                                (data.failed || []).forEach(f => appendProgressLog(`✗ Gagal: ${f.title} (${f.message})`, 'error'));
+                            }
+                        } catch (err) {
+                            appendProgressLog(`Error jaringan: ${err.message}`, 'error');
+                            summaryFailedCount.textContent = String(ids.length);
+                        }
+
+                        progressBar.style.width = '100%';
+                        progressPercent.textContent = '100% — Selesai';
+                        progressSubtitle.textContent = 'Permintaan antrean audio selesai diproses.';
+                        progressSummary.classList.remove('hidden');
+                        btnCloseProgress.disabled = false;
+                    });
+                }
+            });
+        </script>
+    @endpush
         <script>
             document.addEventListener('DOMContentLoaded', function() {
                 // Wait for a short delay to ensure all scripts are loaded

@@ -43,7 +43,7 @@ rem =========================
 echo.
 echo === NPM build ===
 @REM call npm ci || (echo [ERROR] npm ci failed & exit /b 1)
-@REM call npm run build || (echo [ERROR] npm run build failed & exit /b 1)
+call npm run build || (echo [ERROR] npm run build failed & exit /b 1)
 
 rem =========================
 rem Warm Laravel caches

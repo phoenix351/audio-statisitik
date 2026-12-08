@@ -12,6 +12,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Drivers\Gd\Driver;
@@ -171,7 +174,7 @@ class DocumentManagementController extends Controller
 
             ProcessDocumentJob::dispatch($document);
 
-            $msg = 'Dokumen berhasil diunggah! Proses ekstraksi teks dan konversi audio berjalan di latar belakang.';
+            $msg = 'Dokumen berhasil diunggah! Proses pembacaan dokumen oleh AI dan konversi audio berjalan di latar belakang.';
             if (!empty($validation['warnings'])) {
                 $msg .= ' Peringatan: ' . implode(' ', $validation['warnings']);
             }
@@ -214,76 +217,405 @@ class DocumentManagementController extends Controller
             ->latest('created_at')
             ->limit(30)
             ->get();
-        return view('admin.documents.edit', compact('document', 'indicators', 'conversionLogs'));
+        $bpsId = $this->getBpsId($document);
+        $bpsModel = $this->getBpsModel($document);
+
+        return view('admin.documents.edit', compact('document', 'indicators', 'conversionLogs', 'bpsId', 'bpsModel'));
     }
 
     public function update(Request $request, Document $document)
     {
-        $validated =  $request->validate([
-            'title' => 'required|string|max:255',
-            'type' => ['required', Rule::in(['publication', 'brs'])],
-            'year' => 'required|integer|min:2020|max:' . (date('Y') + 1),
-            'indicator_id' => 'nullable|exists:indicators,id',
-            'description' => 'nullable|string|max:1000',
+        $validated = $request->validate([
+            'title'          => 'required|string|max:255',
+            'type'           => ['required', Rule::in(['publication', 'brs'])],
+            'year'           => 'required|integer|min:2000|max:' . (date('Y') + 1),
+            'indicator_id'   => 'nullable|exists:indicators,id',
+            'description'    => 'nullable|string|max:2000',
             'extracted_text' => 'nullable|string',
-            'is_active' => 'boolean',
-            'cover_image'    => 'nullable|image|max:2048',
+            'is_active'      => 'boolean',
+            'file_path_url'  => 'nullable|url|max:2048',
+            'cover_path_url' => 'nullable|url|max:2048',
+            'document_file'  => 'nullable|file|mimes:pdf,doc,docx|max:51200',
+            'cover_image'    => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'reprocess_now'  => 'nullable|boolean',
+        ], [
+            'title.required'      => 'Judul dokumen harus diisi.',
+            'type.required'       => 'Jenis dokumen harus dipilih.',
+            'year.required'       => 'Tahun harus diisi.',
+            'file_path_url.url'   => 'URL file dokumen harus berupa URL yang valid.',
+            'cover_path_url.url'  => 'URL cover harus berupa URL yang valid.',
+            'document_file.mimes' => 'File dokumen harus berformat PDF, DOC, atau DOCX.',
+            'document_file.max'   => 'Ukuran file dokumen maksimal 50MB.',
+            'cover_image.image'   => 'Cover harus berupa gambar.',
+            'cover_image.mimes'   => 'Cover harus berformat JPEG, PNG, atau JPG.',
+            'cover_image.max'     => 'Ukuran cover maksimal 2MB.',
         ]);
 
         $document->fill([
             'title'          => $validated['title'],
             'type'           => $validated['type'],
             'year'           => $validated['year'],
-            'indicator_id'   => $validated['indicator_id'],
+            'indicator_id'   => $validated['indicator_id'] ?? null,
             'description'    => $validated['description'] ?? null,
             'extracted_text' => $validated['extracted_text'] ?? null,
             'is_active'      => $request->boolean('is_active'),
         ]);
-        // kalau cover baru diupload
+
+        $shouldReprocess = $request->boolean('reprocess_now');
+
+        // 1. Handling Cover
         if ($request->hasFile('cover_image')) {
-            // hapus cover lama kalau perlu
-            if ($document->cover_path && Storage::disk('documents')->exists($document->cover_path)) {
+            if ($document->cover_path && !Str::startsWith($document->cover_path, ['http://', 'https://']) && Storage::disk('documents')->exists($document->cover_path)) {
                 Storage::disk('documents')->delete($document->cover_path);
             }
 
-            $coverPath = $request->file('cover_image')->store('covers', 'documents');
-            $document->cover_path = $coverPath;
+            $cover = $request->file('cover_image');
+            $year = $document->year;
+            try {
+                $manager = new ImageManager(new Driver());
+                $image = $manager->read($cover->getPathname())
+                    ->cover(300, 400)
+                    ->encode(new JpegEncoder(quality: 82));
+
+                $coverDir = "covers/{$year}";
+                $coverName = "{$document->id}-cover.jpg";
+                $coverPath = "{$coverDir}/{$coverName}";
+                Storage::disk('documents')->put($coverPath, $image->toString());
+                $document->cover_path = $coverPath;
+                $document->cover_mime_type = 'image/jpeg';
+            } catch (\Throwable $e) {
+                $coverPath = $cover->store('covers', 'documents');
+                $document->cover_path = $coverPath;
+                $document->cover_mime_type = $cover->getMimeType();
+            }
+        } elseif ($request->filled('cover_path_url')) {
+            $newCoverUrl = trim($request->input('cover_path_url'));
+            if ($newCoverUrl !== $document->cover_path) {
+                if ($document->cover_path && !Str::startsWith($document->cover_path, ['http://', 'https://']) && Storage::disk('documents')->exists($document->cover_path)) {
+                    Storage::disk('documents')->delete($document->cover_path);
+                }
+                $document->cover_path = $newCoverUrl;
+                $document->cover_mime_type = 'image/jpeg';
+            }
         }
-        $shouldReprocess = false;
-        // kalau dokumen baru diupload
-        // dd([
-        //     'hasFile' => $request->hasFile('document_file'),
-        //     'file' => $request->file('document_file'),
-        //     'isValid' => optional($request->file('document_file'))->isValid(),
-        //     'error' => optional($request->file('document_file'))->getError(),
-        //     'errorMessage' => optional($request->file('document_file'))->getErrorMessage(),
-        //     '_FILES_raw' => $_FILES,
-        // ]);
+
+        // 2. Handling File Dokumen
         if ($request->hasFile('document_file')) {
-            // hapus file lama kalau perlu
-            if ($document->file_path && Storage::disk('documents')->exists($document->file_path)) {
+            if ($document->file_path && !Str::startsWith($document->file_path, ['http://', 'https://']) && Storage::disk('documents')->exists($document->file_path)) {
                 Storage::disk('documents')->delete($document->file_path);
             }
 
-            $filePath = $request->file('document_file')->store('files', 'documents');
-            $document->file_path = $filePath;
+            $uploaded = $request->file('document_file');
+            $year = $document->year;
+            $ext = strtolower($uploaded->getClientOriginalExtension() ?: 'bin');
+            $fileDir = "files/{$year}";
+            $fileName = "{$document->id}_document.{$ext}";
+            $filePath = Storage::disk('documents')->putFileAs($fileDir, $uploaded, $fileName);
 
-            $document->status      = 'pending';   // misal: pending | processing | success | failed
-            $document->mp3_path    = null;
-            $document->flac_path   = null;
-            $document->play_count  = 0;
-            $document->download_count = $document->download_count ?? 0;
+            $document->file_path = $filePath;
+            $document->file_name = $uploaded->getClientOriginalName();
+            $document->file_mime_type = $uploaded->getMimeType();
+            $document->file_size = $uploaded->getSize();
+
+            if (Schema::hasColumn('documents', 'file_checksum')) {
+                $document->file_checksum = hash_file('sha256', $uploaded->getRealPath());
+            }
 
             $shouldReprocess = true;
+        } elseif ($request->filled('file_path_url')) {
+            $newFileUrl = trim($request->input('file_path_url'));
+            if ($newFileUrl !== $document->file_path) {
+                if ($document->file_path && !Str::startsWith($document->file_path, ['http://', 'https://']) && Storage::disk('documents')->exists($document->file_path)) {
+                    Storage::disk('documents')->delete($document->file_path);
+                }
+
+                $document->file_path = $newFileUrl;
+                $urlPath = parse_url($newFileUrl, PHP_URL_PATH);
+                $document->file_name = $urlPath ? basename($urlPath) : ($document->slug . '.pdf');
+                $document->file_mime_type = 'application/pdf';
+
+                $shouldReprocess = true;
+            }
+        }
+
+        if ($shouldReprocess) {
+            $document->status = 'pending';
+            $document->mp3_path = null;
+            $document->flac_path = null;
+                $document->summary = null;
+            $document->play_count = 0;
+            $document->download_count = $document->download_count ?? 0;
+
+            Cache::forget("document_progress_{$document->id}");
+            Cache::forget("document_progress_{$document->id}_completed");
         }
 
         $document->save();
+
         if ($shouldReprocess) {
             ProcessDocumentJob::dispatch($document);
         }
+
+        $msg = 'Dokumen berhasil diperbarui.';
+        if ($shouldReprocess) {
+            $msg .= ' Proses ulang (pembacaan dokumen oleh AI dan konversi audio) sedang berjalan di latar belakang.';
+        }
+
         return redirect()
             ->route('admin.documents.edit', $document)
-            ->with('success', 'Dokumen berhasil diperbarui.');
+            ->with('success', $msg);
+    }
+
+    /**
+     * Fetch & update document data from BPS API
+     */
+    public function fetchBps(Request $request, Document $document)
+    {
+        $request->validate([
+            'bps_id'    => 'nullable|string|max:50',
+            'bps_model' => ['nullable', Rule::in(['pressrelease', 'publication'])],
+            'reprocess' => 'nullable|boolean',
+        ]);
+
+        $bpsId = $request->input('bps_id') ?: $this->getBpsId($document);
+        $model = $request->input('bps_model') ?: $this->getBpsModel($document);
+
+        if (!$bpsId) {
+            $msg = 'ID Dokumen BPS tidak ditemukan. Silakan masukkan ID Dokumen BPS secara manual.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->back()->with('error', $msg);
+        }
+
+        try {
+            $bpsData = $this->fetchBpsDocumentData($bpsId, $model, $document);
+
+            // Jika AJAX request (preview / auto-fill ke form)
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Data dari API BPS berhasil diambil.',
+                    'data'    => $bpsData,
+                ]);
+            }
+
+            // Jika direct form submit: simpan langsung ke document
+            $this->applyBpsDataToDocument($document, $bpsData);
+
+            $shouldReprocess = $request->boolean('reprocess', true);
+            if ($shouldReprocess) {
+                $document->status = 'pending';
+                $document->mp3_path = null;
+                $document->flac_path = null;
+                $document->summary = null;
+                $document->play_count = 0;
+            }
+
+            $document->save();
+
+            if ($shouldReprocess) {
+                Cache::forget("document_progress_{$document->id}");
+                Cache::forget("document_progress_{$document->id}_completed");
+                ProcessDocumentJob::dispatch($document);
+            }
+
+            $msg = 'Data dokumen berhasil diperbarui dari API BPS.';
+            if ($shouldReprocess) {
+                $msg .= ' Proses unduh berkas dan konversi audio telah dijadwalkan ulang.';
+            }
+
+            return redirect()
+                ->route('admin.documents.edit', $document)
+                ->with('success', $msg);
+        } catch (\Throwable $e) {
+            $errMsg = 'Gagal memperbarui data dari API BPS: ' . $e->getMessage();
+            Log::error($errMsg, ['document_id' => $document->id, 'bps_id' => $bpsId]);
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 500);
+            }
+
+            return redirect()->back()->with('error', $errMsg);
+        }
+    }
+
+    /**
+     * Fetch and normalize document metadata & file URLs from BPS API.
+     */
+    protected function fetchBpsDocumentData(string $bpsId, string $model, Document $document): array
+    {
+        $baseUrl = config('services.bps.base_url');
+        $domain  = config('services.bps.domain');
+        $key     = config('services.bps.key');
+
+        $url = "{$baseUrl}/view/model/{$model}/lang/ind/domain/{$domain}/id/{$bpsId}/key/{$key}/";
+
+        $response = Http::withoutVerifying()->timeout(15)->get($url);
+
+        if (!$response->successful()) {
+            throw new \Exception("Gagal menghubungi API BPS (HTTP {$response->status()}).");
+        }
+
+        $body = $response->json();
+
+        if (!isset($body['status']) || $body['status'] !== 'OK') {
+            $err = $body['message'] ?? 'Response API BPS tidak OK.';
+            throw new \Exception($err);
+        }
+
+        if (($body['data-availability'] ?? 'not available') !== 'available' || empty($body['data'])) {
+            throw new \Exception("Data tidak tersedia di API BPS untuk ID {$bpsId}.");
+        }
+
+        $data = $body['data'];
+
+        $title       = $data['title'] ?? $document->title;
+        $pdfUrl      = $data['pdf'] ?? null;
+        $rlDate      = $data['rl_date'] ?? null;
+        $rawAbstract = $data['abstract'] ?? '';
+
+        if ($model === 'pressrelease') {
+            $coverUrl = $data['thumbnail'] ?? null;
+            $subject  = $data['subcsa'] ?? ($data['subj'] ?? null);
+
+            $decoded = html_entity_decode($rawAbstract, ENT_QUOTES, 'UTF-8');
+            $plain   = strip_tags($decoded);
+            $plain   = str_replace(['▶', '•', '●'], '', $plain);
+            $plain   = preg_replace('/\s+/', ' ', $plain);
+            $abstract = trim($plain);
+        } else {
+            $coverUrl = $data['cover'] ?? null;
+            if (isset($data['subject_csa'])) {
+                $subject = is_array($data['subject_csa'])
+                    ? implode(', ', $data['subject_csa'])
+                    : $data['subject_csa'];
+            } else {
+                $subject = null;
+            }
+
+            $text     = html_entity_decode($rawAbstract, ENT_QUOTES, 'UTF-8');
+            $text     = preg_replace('/\s+/', ' ', $text);
+            $abstract = trim($text);
+        }
+
+        $year = null;
+        if ($rlDate) {
+            try {
+                $year = (int) Carbon::parse($rlDate)->year;
+            } catch (\Throwable $e) {
+            }
+        }
+
+        $indicatorId = $this->mapSubjectToIndicatorId($subject);
+
+        return [
+            'bps_id'         => $bpsId,
+            'bps_model'      => $model,
+            'title'          => $title,
+            'description'    => $abstract,
+            'year'           => $year ?: $document->year,
+            'indicator_id'   => $indicatorId ?: $document->indicator_id,
+            'file_path_url'  => $pdfUrl,
+            'cover_path_url' => $coverUrl,
+            'subject'        => $subject,
+        ];
+    }
+
+    /**
+     * Apply normalized BPS API data onto a Document model (without saving).
+     */
+    protected function applyBpsDataToDocument(Document $document, array $bpsData, bool $preserveLocalFile = false): void
+    {
+        $document->title = $bpsData['title'];
+        if (!empty($bpsData['description'])) {
+            $document->description = $bpsData['description'];
+        }
+        if (!empty($bpsData['year'])) {
+            $document->year = $bpsData['year'];
+        }
+        if (!empty($bpsData['indicator_id'])) {
+            $document->indicator_id = $bpsData['indicator_id'];
+        }
+        if (!empty($bpsData['file_path_url'])) {
+            $hasLocalFile = !empty($document->file_path)
+                && !Str::startsWith($document->file_path, ['http://', 'https://'])
+                && Storage::disk('documents')->exists($document->file_path);
+
+            if (!$preserveLocalFile || !$hasLocalFile) {
+                $document->file_path = $bpsData['file_path_url'];
+                $document->file_mime_type = 'application/pdf';
+            }
+        }
+        if (!empty($bpsData['cover_path_url'])) {
+            if (
+                $document->cover_path
+                && !Str::startsWith($document->cover_path, ['http://', 'https://'])
+                && $document->cover_path !== $bpsData['cover_path_url']
+                && Storage::disk('documents')->exists($document->cover_path)
+            ) {
+                Storage::disk('documents')->delete($document->cover_path);
+            }
+            $document->cover_path = $bpsData['cover_path_url'];
+            $document->cover_mime_type = 'image/jpeg';
+        }
+
+        $metadata = is_array($document->processing_metadata) ? $document->processing_metadata : [];
+        $metadata['bps_id'] = $bpsData['bps_id'];
+        $metadata['bps_model'] = $bpsData['bps_model'];
+        if (!empty($bpsData['file_path_url'])) {
+            $metadata['bps_pdf_url'] = $bpsData['file_path_url'];
+        }
+        $metadata['last_api_sync_at'] = now()->toDateTimeString();
+        $document->processing_metadata = $metadata;
+    }
+
+    public function getBpsId(Document $document): ?string
+    {
+        if (!empty($document->processing_metadata['bps_id'])) {
+            return (string) $document->processing_metadata['bps_id'];
+        }
+
+        if (preg_match('/^(?:brs|publication)-\d+-(\d+)-/i', $document->slug, $m)) {
+            return $m[1];
+        }
+
+        return null;
+    }
+
+    public function getBpsModel(Document $document): string
+    {
+        if (!empty($document->processing_metadata['bps_model'])) {
+            return $document->processing_metadata['bps_model'];
+        }
+        return $document->type === 'publication' ? 'publication' : 'pressrelease';
+    }
+
+    protected function extractFirstSubject($rawSubject): ?string
+    {
+        if (is_array($rawSubject)) {
+            $first = $rawSubject[0] ?? null;
+            return $first ? trim($first) : null;
+        }
+
+        if (is_string($rawSubject)) {
+            $parts = explode(',', $rawSubject);
+            $first = $parts[0] ?? null;
+            return $first ? trim($first) : null;
+        }
+
+        return null;
+    }
+
+    protected function mapSubjectToIndicatorId($rawSubject): ?int
+    {
+        $firstSubject = $this->extractFirstSubject($rawSubject);
+
+        if (!$firstSubject) {
+            return null;
+        }
+
+        return Indicator::where('name', 'like', $firstSubject . '%')->value('id');
     }
 
     public function destroy(Document $document)
@@ -392,25 +724,19 @@ class DocumentManagementController extends Controller
     public function reprocess(Document $document)
     {
         try {
-            // Reset document status
-            $document->update([
-                'status' => 'pending',
-                'extracted_text' => null,
-                'mp3_content' => null,
-                'flac_content' => null,
-                'audio_duration' => null,
-                'processing_metadata' => null,
-                'processing_started_at' => null,
-                'processing_completed_at' => null,
-            ]);
+            $result = $this->reprocessSingleDocument($document);
 
-            // Dispatch to queue
-            ProcessDocumentJob::dispatch($document);
+            if ($result['status'] === 'skipped') {
+                return redirect()->back()
+                    ->with('error', $result['message']);
+            }
 
-            Log::info("📋 Document {$document->id} re-queued for processing");
+            $message = !empty($result['synced_from_api'])
+                ? 'Data dokumen berhasil diperbarui dari API BPS dan sedang diproses ulang. Proses biasanya selesai dalam 1-3 menit.'
+                : 'Dokumen sedang diproses ulang. Proses biasanya selesai dalam 1-3 menit.';
 
             return redirect()->back()
-                ->with('success', 'Dokumen sedang diproses ulang. Proses dapat memakan waktu 10-30 menit tergantung ukuran file.')
+                ->with('success', $message)
                 ->with('document_id', $document->id);
         } catch (\Exception $e) {
             Log::error('Document reprocessing failed: ' . $e->getMessage());
@@ -418,6 +744,278 @@ class DocumentManagementController extends Controller
             return redirect()->back()
                 ->with('error', 'Gagal memproses ulang dokumen. Error: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Return candidate document IDs (having BPS ID) for cross-page broken-cover sync.
+     */
+    public function getBrokenCoverCandidates(Request $request)
+    {
+        $documents = Document::query()
+            ->select(['id', 'slug', 'type', 'status', 'processing_metadata'])
+            ->when($request->input('type'), fn($q, $type) => $q->where('type', $type))
+            ->when($request->input('status'), fn($q, $status) => $q->where('status', $status))
+            ->latest()
+            ->get();
+
+        $ids = $documents
+            ->filter(fn(Document $doc) => $this->getBpsId($doc) !== null)
+            ->pluck('id')
+            ->values()
+            ->all();
+
+        return response()->json([
+            'success' => true,
+            'total'   => count($ids),
+            'ids'     => $ids,
+        ]);
+    }
+
+    /**
+     * Bulk Sync API only (update metadata/content & cover without resetting audio).
+     */
+    public function bulkSyncApi(Request $request)
+    {
+        $validated = $request->validate([
+            'document_ids'       => 'required|array|min:1|max:50',
+            'document_ids.*'     => 'integer|exists:documents,id',
+            'only_broken_covers' => 'nullable|boolean',
+        ]);
+
+        $onlyBrokenCovers = $request->boolean('only_broken_covers', false);
+        $documents = Document::whereIn('id', $validated['document_ids'])->get()->keyBy('id');
+
+        $updated = [];
+        $skipped = [];
+        $failed = [];
+
+        foreach ($validated['document_ids'] as $id) {
+            $document = $documents->get($id);
+            if (!$document) {
+                continue;
+            }
+
+            $bpsId = $this->getBpsId($document);
+            if (!$bpsId) {
+                $skipped[] = [
+                    'id'     => $document->id,
+                    'title'  => $document->title,
+                    'reason' => 'Tidak memiliki ID API BPS (upload manual).',
+                ];
+                continue;
+            }
+
+            if ($onlyBrokenCovers && !$this->isCoverBroken($document)) {
+                $skipped[] = [
+                    'id'     => $document->id,
+                    'title'  => $document->title,
+                    'reason' => 'Cover masih valid/termuat.',
+                ];
+                continue;
+            }
+
+            try {
+                $model = $this->getBpsModel($document);
+                $bpsData = $this->fetchBpsDocumentData($bpsId, $model, $document);
+                $this->applyBpsDataToDocument($document, $bpsData, preserveLocalFile: true);
+                $document->save();
+
+                $updated[] = [
+                    'id'        => $document->id,
+                    'title'     => $document->title,
+                    'cover_url' => $document->cover_url,
+                ];
+            } catch (\Throwable $e) {
+                Log::error('Bulk sync BPS API failed', [
+                    'document_id' => $document->id,
+                    'bps_id'      => $bpsId,
+                    'error'       => $e->getMessage(),
+                ]);
+                $failed[] = [
+                    'id'      => $document->id,
+                    'title'   => $document->title,
+                    'message' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'summary' => [
+                'updated' => count($updated),
+                'skipped' => count($skipped),
+                'failed'  => count($failed),
+            ],
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'failed'  => $failed,
+        ]);
+    }
+
+    /**
+     * Bulk Sync API + Update Audio (strictly manual selection, max 10 documents).
+     */
+    public function bulkReprocess(Request $request)
+    {
+        $validated = $request->validate([
+            'selection_mode' => ['required', Rule::in(['manual'])],
+            'document_ids'   => 'required|array|min:1|max:10',
+            'document_ids.*' => 'integer|exists:documents,id',
+        ], [
+            'selection_mode.in' => 'Update Audio hanya diperbolehkan melalui pemilihan manual.',
+            'document_ids.max'  => 'Maksimal 10 dokumen dapat diproses ulang audionya dalam satu kali eksekusi.',
+        ]);
+
+        $documents = Document::whereIn('id', $validated['document_ids'])->get()->keyBy('id');
+
+        $queued = [];
+        $skipped = [];
+        $failed = [];
+
+        foreach ($validated['document_ids'] as $id) {
+            $document = $documents->get($id);
+            if (!$document) {
+                continue;
+            }
+
+            try {
+                $result = $this->reprocessSingleDocument($document);
+                if ($result['status'] === 'skipped') {
+                    $skipped[] = [
+                        'id'     => $document->id,
+                        'title'  => $document->title,
+                        'reason' => $result['message'],
+                    ];
+                } else {
+                    $queued[] = [
+                        'id'              => $document->id,
+                        'title'           => $document->title,
+                        'synced_from_api' => $result['synced_from_api'],
+                    ];
+                }
+            } catch (\Throwable $e) {
+                Log::error('Bulk reprocess failed', [
+                    'document_id' => $document->id,
+                    'error'       => $e->getMessage(),
+                ]);
+                $failed[] = [
+                    'id'      => $document->id,
+                    'title'   => $document->title,
+                    'message' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'summary' => [
+                'queued'  => count($queued),
+                'skipped' => count($skipped),
+                'failed'  => count($failed),
+            ],
+            'queued'  => $queued,
+            'skipped' => $skipped,
+            'failed'  => $failed,
+        ]);
+    }
+
+    /**
+     * Shared single-document reprocess logic (API sync + reset audio + dispatch job).
+     */
+    private function reprocessSingleDocument(Document $document): array
+    {
+        if (
+            $document->status === 'processing'
+            && $document->processing_started_at
+            && $document->processing_started_at->gt(now()->subMinutes(10))
+        ) {
+            return [
+                'status'  => 'skipped',
+                'reason'  => 'processing',
+                'message' => 'Dokumen sedang diproses (< 10 menit).',
+            ];
+        }
+
+        $bpsId = $this->getBpsId($document);
+        $syncedFromApi = false;
+
+        if ($bpsId) {
+            $model = $this->getBpsModel($document);
+            $bpsData = $this->fetchBpsDocumentData($bpsId, $model, $document);
+            $this->applyBpsDataToDocument($document, $bpsData);
+            $syncedFromApi = true;
+        }
+
+        $bpsMetadata = array_intersect_key(
+            is_array($document->processing_metadata) ? $document->processing_metadata : [],
+            array_flip(['bps_id', 'bps_model', 'bps_pdf_url', 'last_api_sync_at'])
+        );
+
+        $document->fill([
+            'status'                  => 'pending',
+            'extracted_text'          => null,
+            'mp3_path'                => null,
+            'flac_path'               => null,
+            'summary'                 => null,
+            'audio_duration'          => null,
+            'processing_metadata'     => !empty($bpsMetadata) ? $bpsMetadata : null,
+            'processing_started_at'   => null,
+            'processing_completed_at' => null,
+        ]);
+        $document->save();
+
+        Cache::forget("document_progress_{$document->id}");
+        Cache::forget("document_progress_{$document->id}_completed");
+
+        ProcessDocumentJob::dispatch($document);
+
+        Log::info("📋 Document {$document->id} re-queued for processing", [
+            'synced_from_bps_api' => $syncedFromApi,
+            'bps_id'              => $bpsId,
+        ]);
+
+        return [
+            'status'          => 'queued',
+            'synced_from_api' => $syncedFromApi,
+            'bps_id'          => $bpsId,
+        ];
+    }
+
+    /**
+     * Determine whether a document's cover is missing, unreachable, or not an image.
+     */
+    protected function isCoverBroken(Document $document): bool
+    {
+        $path = $document->cover_path;
+        if (empty($path)) {
+            return true;
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://'])) {
+            try {
+                $verify = config('audio_pipeline.http_verify', true);
+                $response = Http::withOptions(['verify' => $verify])->timeout(6)->head($path);
+
+                if ($response->status() === 405) {
+                    $response = Http::withOptions(['verify' => $verify])->timeout(6)->get($path);
+                }
+
+                if (!$response->successful()) {
+                    return true;
+                }
+
+                $contentType = strtolower((string) $response->header('Content-Type'));
+                if ($contentType !== '' && !str_starts_with($contentType, 'image/')) {
+                    return true;
+                }
+
+                return false;
+            } catch (\Throwable $e) {
+                return true;
+            }
+        }
+
+        return !Storage::disk('documents')->exists($path);
     }
 
     /**

@@ -100,8 +100,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', SetDbActor:
     Route::post('/bps-documents/import', [BPSDocumentController::class, 'import'])
         ->name('bps-documents.import');
     // Document management
+    Route::get('/documents/broken-cover-ids', [DocumentManagementController::class, 'getBrokenCoverCandidates'])->name('documents.broken-cover-ids');
+    Route::post('/documents/bulk-sync-api', [DocumentManagementController::class, 'bulkSyncApi'])->name('documents.bulk-sync-api');
+    Route::post('/documents/bulk-reprocess', [DocumentManagementController::class, 'bulkReprocess'])->name('documents.bulk-reprocess');
     Route::resource('documents', DocumentManagementController::class);
     Route::post('/documents/{document}/reprocess', [DocumentManagementController::class, 'reprocess'])->name('documents.reprocess');
+    Route::post('/documents/{document}/fetch-bps', [DocumentManagementController::class, 'fetchBps'])->name('documents.fetch-bps');
     Route::get('/documents/{document}/status', [DocumentManagementController::class, 'getStatus'])->name('documents.status');
     Route::get('/recycle-bin', [DocumentManagementController::class, 'recycleBin'])->name('recycle-bin');
     Route::post('/recycle-bin/restore', [DocumentManagementController::class, 'restoreBin'])->name('restore-bin');

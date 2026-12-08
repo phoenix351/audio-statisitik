@@ -82,7 +82,7 @@ class BPSDocumentController extends Controller
         $maxPages = null;
 
         try {
-            $response = Http::timeout(10)->get($url);
+            $response = Http::withoutVerifying()->timeout(10)->get($url);
 
             if (!$response->successful()) {
                 $error = 'Gagal menghubungi API BPS (HTTP ' . $response->status() . ').';
@@ -306,7 +306,7 @@ class BPSDocumentController extends Controller
                 } else {
                     $updated++;
                 }
-                ProcessDocumentJob::dispatch($document);
+                ProcessDocumentJob::dispatch($document)->afterCommit();
             }
         });
 
