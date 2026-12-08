@@ -451,7 +451,7 @@ class DocumentManagementController extends Controller
 
         $url = "{$baseUrl}/view/model/{$model}/lang/ind/domain/{$domain}/id/{$bpsId}/key/{$key}/";
 
-        $response = $this->bpsHttpClient(timeout: 15, retries: 3, verify: false)->get($url);
+        $response = $this->bpsHttpClient(timeout: 15, retries: 5, verify: false)->get($url);
 
         if (!$response->successful()) {
             throw new \Exception("Gagal menghubungi API BPS (HTTP {$response->status()}).");
@@ -1035,7 +1035,11 @@ class DocumentManagementController extends Controller
         return Http::withOptions([
             'verify' => $verify,
             'curl'   => [
-                CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+                CURLOPT_HTTP_VERSION      => CURL_HTTP_VERSION_1_1,
+                CURLOPT_IPRESOLVE         => CURL_IPRESOLVE_V4,
+                CURLOPT_FRESH_CONNECT     => true,
+                CURLOPT_FORBID_REUSE      => true,
+                CURLOPT_DNS_CACHE_TIMEOUT => 0,
             ],
         ])
             ->withHeaders([
@@ -1045,7 +1049,7 @@ class DocumentManagementController extends Controller
             ])
             ->connectTimeout(10)
             ->timeout($timeout)
-            ->retry($retries, 1000, null, throw: false);
+            ->retry($retries, 500, null, throw: false);
     }
 
     /**
