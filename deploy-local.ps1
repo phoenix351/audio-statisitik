@@ -54,7 +54,7 @@ try {
     Push-Location $Stage
     try {
         $env:COMPOSER_MEMORY_LIMIT = "-1"
-        composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+        composer install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts
         Assert-Ok "composer install --no-dev (staging)"
     } finally {
         Pop-Location
