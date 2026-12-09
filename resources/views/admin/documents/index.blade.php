@@ -201,7 +201,7 @@
                                                 <div class="flex items-center gap-2">
                                                     <span class="text-sm text-gray-500 text-hover">
                                                         {{ $document->creator->name ?? 'Unknown' }}</span>
-                                                    <span class="cover-failed-badge {{ empty($document->cover_url) ? '' : 'hidden' }} inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-700">
+                                                    <span class="cover-failed-badge {{ empty($document->cover_url) ? 'inline-flex' : 'hidden' }} items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-100 text-red-700">
                                                         Cover Gagal
                                                     </span>
                                                 </div>
@@ -423,7 +423,10 @@
                     if (!row) return;
                     row.dataset.coverFailed = '1';
                     const badge = row.querySelector('.cover-failed-badge');
-                    if (badge) badge.classList.remove('hidden');
+                    if (badge) {
+                        badge.classList.remove('hidden');
+                        badge.classList.add('inline-flex');
+                    }
                     updateBrokenCoverCount();
                 }
 
