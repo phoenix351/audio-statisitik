@@ -32,7 +32,7 @@ Seluruh data dikumpulkan langsung oleh aplikasi Laravel ke tabel `visitor_logs` 
    - Migrasi hanya menambahkan kolom analitik & indeks komposit, memberi `page_label` pada data lama, dan memisahkan catatan akses admin lama (`admin/*`) ke `channel = 'admin'` agar tidak terhitung sebagai pengunjung publik.
 
 5. **Ekspor Laporan (Excel `.xlsx` & CSV)**
-   - Ekspor multi-sheet `.xlsx` via `phpoffice/phpspreadsheet` (sheet *Ringkasan*, *Tren*, *Halaman Populer*, *Konten Terpopuler*, *Kata Kunci Pencarian*, dan *Bot & Mencurigakan*) serta opsi CSV UTF-8 BOM.
+   - Ekspor multi-sheet `.xlsx` menggunakan `ZipArchive` + `XMLWriter` bawaan PHP (tanpa dependensi Composer tambahan) (sheet *Ringkasan*, *Tren*, *Halaman Populer*, *Konten Terpopuler*, *Kata Kunci Pencarian*, dan *Bot & Mencurigakan*) serta opsi CSV UTF-8 BOM.
    - Dilengkapi sanitasi sel (`AnalyticsExporter::safe`) untuk mencegah *formula injection*.
 
 ---
@@ -55,7 +55,7 @@ Seluruh data dikumpulkan langsung oleh aplikasi Laravel ke tabel `visitor_logs` 
 - **Services**: `app/Services/TrafficClassifier.php`, `app/Services/VisitorAnalyticsService.php`, `app/Services/AnalyticsExporter.php`
 - **Controllers & Rute**: `app/Http/Controllers/Admin/AnalyticsController.php`, `app/Http/Controllers/Admin/DashboardController.php`, `app/Http/Controllers/Admin/DocumentManagementController.php`, `app/Http/Controllers/DocumentController.php`, `app/Http/Controllers/AudioController.php`, `app/Http/Controllers/HomeController.php`, `app/Http/Controllers/Api/MobileAppController.php`, `routes/web.php`
 - **Frontend & Views**: `resources/views/admin/analytics/index.blade.php`, `resources/views/admin/dashboard.blade.php`, `resources/views/components/navigation.blade.php`, `resources/views/documents/show.blade.php`, `resources/js/analytics.js`, `resources/js/app.js`, `resources/js/src/managers/UnifiedAudioManager.js`
-- **Paket**: `composer.json` (`phpoffice/phpspreadsheet`), `package.json` (`chart.js`)
+- **Paket**: `package.json` (`chart.js`)
 - **Pengujian**: `tests/Feature/VisitorAnalyticsTest.php`
 
 ---
@@ -63,6 +63,6 @@ Seluruh data dikumpulkan langsung oleh aplikasi Laravel ke tabel `visitor_logs` 
 ## Langkah Deploy di Server (cPanel)
 
 1. Pull perubahan dari repository `bps` (`main`).
-2. Jalankan `composer install --no-dev --optimize-autoloader` (memastikan `phpoffice/phpspreadsheet` terpasang; membutuhkan ekstensi PHP `zip` dan `xml`).
+2. Jalankan `composer install --no-dev --optimize-autoloader` (ekspor `.xlsx` memakai `ext-zip` dan `ext-xml` bawaan PHP, tanpa unduhan paket baru dari GitHub).
 3. Jalankan `php artisan migrate` (aman untuk data lama, tidak ada data yang dihapus).
 4. Pastikan hasil build aset frontend (`public/build/` dari `npm run build`) sudah terunggah/terbangun di server.

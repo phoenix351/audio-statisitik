@@ -225,10 +225,15 @@ class VisitorAnalyticsTest extends TestCase
 
         $tmp = tempnam(sys_get_temp_dir(), 'x');
         file_put_contents($tmp, $xlsx->getContent());
-        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp);
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($tmp) === true);
+        $workbookXml = $zip->getFromName('xl/workbook.xml');
+        $sheet4Xml = $zip->getFromName('xl/worksheets/sheet4.xml');
+        $zip->close();
         @unlink($tmp);
-        $this->assertContains('Bot & Mencurigakan', $book->getSheetNames());
-        $this->assertContains('Konten Terpopuler', $book->getSheetNames());
+        $this->assertStringContainsString('Bot &amp; Mencurigakan', $workbookXml);
+        $this->assertStringContainsString('Konten Terpopuler', $workbookXml);
+        $this->assertNotFalse($sheet4Xml);
 
         $csv = $this->get('/admin/statistik-pengunjung/export?format=csv&period=all');
         $csv->assertOk();
