@@ -32,6 +32,10 @@ return new class extends Migration
             $table->index(['visitor_hash', 'created_at'], 'vl_hash_created_idx');
         });
 
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            DB::statement('ALTER TABLE visitor_logs MODIFY created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP');
+        }
+
         $this->backfill();
     }
 
