@@ -10,9 +10,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# Tambahkan path Composer lokal ($HOME/bin) & Node.js 22 bawaan cPanel
-export PATH="$HOME/bin:/opt/cpanel/ea-nodejs22/bin:/opt/alt/alt-nodejs22/root/usr/bin:$PATH"
-
 if [ $# -ge 1 ]; then
     REMOTE="$1"
 else
@@ -32,15 +29,6 @@ trap cleanup EXIT
 
 echo "==> Mulai deploy dari ${REMOTE}/${BRANCH}..."
 
-# Pastikan Composer tersedia (pasang ke ~/bin/composer jika belum ada)
-if ! command -v composer >/dev/null 2>&1; then
-    echo "==> Composer belum ada, memasang ke $HOME/bin/composer..."
-    mkdir -p "$HOME/bin"
-    curl -fsSL https://getcomposer.org/installer -o composer-setup.php
-    php -d allow_url_fopen=1 composer-setup.php --install-dir="$HOME/bin" --filename=composer
-    rm -f composer-setup.php
-fi
-
 # 1. Aktifkan maintenance mode
 echo "==> Mengaktifkan maintenance mode..."
 php artisan down --retry=60
@@ -51,39 +39,21 @@ echo "==> Menarik perubahan dari Git (${REMOTE}/${BRANCH})..."
 git fetch "$REMOTE" "$BRANCH"
 git pull --ff-only "$REMOTE" "$BRANCH"
 
-# 3. Install/update dependency PHP & aset frontend:
-#    Prioritaskan bundle dari branch deploy-bundle (dibuat dari lokal agar server
-#    tidak perlu mengunduh paket dari GitHub/npm yang diblokir firewall).
+# 3. Ambil vendor/ & public/build/ dari branch deploy-bundle (dibuat dari lokal)
 BUNDLE_FILE="deploy-bundle.tar.gz"
-BUNDLE_APPLIED=false
-if git fetch "$REMOTE" deploy-bundle >/dev/null 2>&1; then
-    echo "==> Mengambil bundle vendor + public/build dari ${REMOTE}/deploy-bundle..."
-    if git show "${REMOTE}/deploy-bundle:${BUNDLE_FILE}" > "$BUNDLE_FILE"; then
-        rm -rf public/build
-        tar -xzf "$BUNDLE_FILE"
-        rm -f "$BUNDLE_FILE"
-        BUNDLE_APPLIED=true
-        echo "==> Bundle berhasil diekstrak dan arsip sementara dihapus."
-    else
-        rm -f "$BUNDLE_FILE"
-    fi
+echo "==> Mengambil bundle vendor + public/build dari ${REMOTE}/deploy-bundle..."
+git fetch "$REMOTE" deploy-bundle
+if ! git show "${REMOTE}/deploy-bundle:${BUNDLE_FILE}" > "$BUNDLE_FILE"; then
+    rm -f "$BUNDLE_FILE"
+    echo "GAGAL: Bundle ${BUNDLE_FILE} tidak ditemukan di ${REMOTE}/deploy-bundle. Jalankan deploy-local.ps1 dari lokal terlebih dahulu."
+    exit 1
 fi
+rm -rf public/build
+tar -xzf "$BUNDLE_FILE"
+rm -f "$BUNDLE_FILE"
+echo "==> Bundle berhasil diekstrak."
 
-if [ "$BUNDLE_APPLIED" = false ]; then
-    echo "==> Bundle tidak tersedia, menjalankan composer install & npm build..."
-    COMPOSER_BIN="$(command -v composer)"
-    COMPOSER_MEMORY_LIMIT=-1 php -d allow_url_fopen=1 "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction
-
-    if command -v npm >/dev/null 2>&1; then
-        echo "==> Install dependency Node ($(node -v)) & build aset..."
-        npm ci --no-audit --no-fund
-        npm run build
-    else
-        echo "PERINGATAN: npm tidak ditemukan di PATH, melewati build aset frontend."
-    fi
-fi
-
-# 5. Jalankan migrasi database
+# 4. Jalankan migrasi database
 echo "==> Menjalankan migrasi database..."
 php artisan migrate --force
 
