@@ -22,14 +22,15 @@ return [
         'base_url'      => 'https://generativelanguage.googleapis.com/v1beta/models',
         'timeout'       => 180,
         'temperature'   => 0.4,
-        'max_output'    => 4096,
-        'key_cache_ttl' => 300,
+        'max_output'      => 8192,
+        'thinking_budget' => (int) env('GEMINI_THINKING_BUDGET', 1024),
+        'key_cache_ttl'   => 300,
     ],
 
     'script' => [
-        'min_words_pdf'      => (int) env('PIPE_MIN_WORDS_PDF', 200),  // validasi (target prompt 350-450, aman untuk dokumen pendek)
+        'min_words_pdf'      => (int) env('PIPE_MIN_WORDS_PDF', 120),  // validasi (target prompt 350-450, aman untuk dokumen ringkas)
         'max_words'          => 550,
-        'min_words_abstract' => 120,  // abstrak pendek -> naskah boleh lebih pendek
+        'min_words_abstract' => 100,  // abstrak pendek -> naskah boleh lebih pendek
     ],
 
     'tts' => [

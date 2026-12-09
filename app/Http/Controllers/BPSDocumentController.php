@@ -296,6 +296,13 @@ class BPSDocumentController extends Controller
                 $document->cover_path      = $coverUrl;
                 $document->cover_mime_type = $coverUrl ? 'image/jpeg' : null;
 
+                $meta = is_array($document->processing_metadata) ? $document->processing_metadata : [];
+                $meta['bps_id']           = (string) $externalId;
+                $meta['bps_model']        = $modelType;
+                $meta['bps_pdf_url']      = $pdfUrl;
+                $meta['last_api_sync_at'] = now()->toDateTimeString();
+                $document->processing_metadata = $meta;
+
                 // Biarkan field audio & extracted_text tetap null,
                 // nanti pipeline konversi audio/ekstraksi teks yang mengisi.
 

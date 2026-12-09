@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exceptions\DocumentPipelineException;
 use App\Models\Document;
+use App\Services\BpsApiService;
 use App\Services\GeminiDocumentService;
 use App\Services\TextToSpeechService;
 use App\Support\LogsDocumentConversion;
@@ -178,28 +179,57 @@ class ProcessDocumentJob implements ShouldQueue
             $relative = "{$dir}/{$document->id}_document.{$ext}";
             $abs      = $disk->path($relative);
 
-            try {
-                $response = Http::withOptions(['verify' => config('audio_pipeline.http_verify')])
-                    ->withHeaders([
-                        'User-Agent' => config('app.name') . ' document-fetcher',
-                        'Accept'     => 'application/pdf,application/octet-stream;q=0.9,*/*;q=0.8',
-                    ])
-                    ->connectTimeout(20)
-                    ->timeout(180)
-                    ->sink($abs)
-                    ->get($path);
-            } catch (\Throwable $e) {
-                @unlink($abs);
-                throw new DocumentPipelineException('Gagal mengunduh dokumen: ' . $e->getMessage(), 'download', true, 'download_failed');
-            }
+            $bpsService  = app(BpsApiService::class);
+            $downloadUrl = $path;
+            $refreshed   = false;
+            $status      = 0;
 
-            $status = $response->status();
-            Log::info('[Queue] Dokumen remote diunduh', [
-                'url' => $path, 'http_status' => $status, 'stored_path' => $relative,
-            ]);
+            for ($dlAttempt = 1; $dlAttempt <= 2; $dlAttempt++) {
+                try {
+                    $response = $bpsService->httpClient(
+                        timeout: 180,
+                        retries: 2,
+                        verify: (bool) config('audio_pipeline.http_verify'),
+                        accept: 'application/pdf,application/octet-stream;q=0.9,*/*;q=0.8'
+                    )
+                        ->sink($abs)
+                        ->get($downloadUrl);
+                } catch (\Throwable $e) {
+                    @unlink($abs);
+                    throw new DocumentPipelineException('Gagal mengunduh dokumen: ' . $e->getMessage(), 'download', true, 'download_failed');
+                }
 
-            if ($status !== 200) {
+                $status = $response->status();
+                Log::info('[Queue] Dokumen remote diunduh', [
+                    'url' => $downloadUrl, 'http_status' => $status, 'stored_path' => $relative, 'refreshed' => $refreshed,
+                ]);
+
+                if ($status === 200) {
+                    break;
+                }
+
                 @unlink($abs);
+
+                // Token download.php?f=... BPS bisa kedaluwarsa (HTTP 400/403/410) -> coba refresh URL dari API BPS sekali
+                if (!$refreshed && in_array($status, [400, 403, 410], true)) {
+                    try {
+                        $newUrl = $bpsService->refreshPdfUrl($document);
+                        if ($newUrl && $newUrl !== $downloadUrl) {
+                            Log::info('[Queue] Token URL BPS diperbarui otomatis setelah HTTP ' . $status, [
+                                'document_id' => $document->id,
+                            ]);
+                            $downloadUrl = $newUrl;
+                            $path        = $newUrl;
+                            $refreshed   = true;
+                            continue;
+                        }
+                    } catch (\Throwable $refreshErr) {
+                        Log::warning('[Queue] Gagal refresh URL BPS otomatis: ' . $refreshErr->getMessage(), [
+                            'document_id' => $document->id,
+                        ]);
+                    }
+                }
+
                 $permanent = in_array($status, [401, 403, 404, 410], true);
                 throw new DocumentPipelineException("Gagal mengunduh dokumen (HTTP {$status}).", 'download', !$permanent, 'download_failed');
             }

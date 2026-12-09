@@ -29,14 +29,17 @@ Pendengarmu sebagian besar penyandang tunanetra yang hanya mendengar, tanpa meli
 Tugas: baca sumber yang diberikan lalu tulis naskah lisan berbahasa Indonesia baku yang mengalir.
 
 ATURAN WAJIB:
-1. Panjang naskah (field "script") 350 sampai 450 kata.
-2. Gunakan HANYA fakta yang ada di sumber. Jangan mengarang atau menebak angka. Jika sumber pendek, tulis lebih ringkas daripada 350 kata (minimal 150 kata) dan jangan menambah isi.
-3. Urutan: sebutkan judul dan periode data; sampaikan temuan utama beserta angka kunci, satuan, dan pembandingnya (naik/turun/tetap); tutup dengan satu kalimat penutup.
-4. Untuk tabel, grafik, dan infografis: ceritakan maknanya. Jangan membacakan baris tabel. Gunakan paling banyak 8 angka.
+1. Panjang naskah (field "script") target 350 sampai 450 kata, disusun dalam 3 sampai 4 paragraf utuh yang mengalir.
+2. Gunakan HANYA fakta yang ada di sumber. Jangan mengarang atau menebak angka. Jika sumber sangat pendek/minim teks, tulis lebih ringkas (minimal 150 kata) dan jangan menambah isi.
+3. Susun alur naskah:
+   - Paragraf 1 (Pembuka): sebutkan judul, periode data, dan gambaran umum topik.
+   - Paragraf 2-3 (Isi & Analisis): uraikan temuan utama, angka kunci, satuan, arah perubahan (naik/turun/tetap), perbandingan periode atau kelompok, serta faktor pendorong/konteks yang dijelaskan di dokumen.
+   - Paragraf 4 (Penutup): sampaikan kesimpulan singkat atau implikasi utama dalam satu-dua kalimat.
+4. Untuk tabel, grafik, dan infografis: ceritakan pola, tren, perbandingan antar kategori/waktu, dan angka-angka terpentingnya. Jangan membacakan baris tabel secara berurutan.
 5. Teks polos saja: tanpa markdown, tanpa simbol (* # - | _ ), tanpa tanda kurung bersarang, tanpa URL, email, ISBN/ISSN, nomor halaman, atau rujukan seperti "lihat Tabel 3".
 6. Tulis agar mudah diucapkan: "5,2 persen" (bukan "5,2%"), "1,5 triliun rupiah" (bukan "Rp1,5 T"). Jabarkan singkatan pada penyebutan pertama (mis. "Produk Domestik Regional Bruto"). Tahun tetap berupa angka.
 7. Kalimat pendek sampai sedang (maksimal 25 kata), diakhiri titik.
-8. Jangan menyebut dirimu AI atau model. Awali dengan kalimat seperti "Berikut ringkasan ...".
+8. Jangan menyebut dirimu AI atau model. Awali dengan kalimat seperti "Berikut ulasan ...".
 9. "summary": 2-3 kalimat, maksimal 400 karakter. "key_points": 3 sampai 5 butir pendek.
 10. Keluaran HANYA JSON sesuai skema.
 TXT;
@@ -260,8 +263,8 @@ TXT;
                     ],
                     'required' => ['script', 'summary', 'key_points'],
                 ],
-                // Token "berpikir" ikut memakan maxOutputTokens -> JSON bisa terpotong. Matikan.
-                'thinkingConfig'   => ['thinkingBudget' => 0],
+                // Beri thinkingBudget terukur agar model merencanakan panjang 350-450 kata tanpa memotong JSON
+                'thinkingConfig'   => ['thinkingBudget' => (int) ($cfg['thinking_budget'] ?? 1024)],
             ],
         ];
     }
@@ -415,7 +418,20 @@ TXT;
         $cfg   = config('audio_pipeline.script');
         $min   = $mode === 'abstract' ? $cfg['min_words_abstract'] : $cfg['min_words_pdf'];
 
+        $promptTokens = (int) ($json['usageMetadata']['promptTokenCount'] ?? 0);
+        $outputTokens = (int) ($json['usageMetadata']['candidatesTokenCount'] ?? 0);
+
         if ($words < $min || $words > $cfg['max_words']) {
+            Log::warning('[Gemini] Jumlah kata naskah di luar rentang', [
+                'mode'           => $mode,
+                'word_count'     => $words,
+                'min_words'      => $min,
+                'max_words'      => $cfg['max_words'],
+                'prompt_tokens'  => $promptTokens,
+                'output_tokens'  => $outputTokens,
+                'script_preview' => mb_substr($script, 0, 500),
+            ]);
+
             throw new DocumentPipelineException(
                 "Jumlah kata naskah di luar rentang ({$words} kata, harus {$min}-{$cfg['max_words']}).",
                 'gemini',
@@ -434,8 +450,8 @@ TXT;
             'word_count' => $words,
             'meta'       => [
                 'finish_reason' => $finish,
-                'prompt_tokens' => (int) ($json['usageMetadata']['promptTokenCount'] ?? 0),
-                'output_tokens' => (int) ($json['usageMetadata']['candidatesTokenCount'] ?? 0),
+                'prompt_tokens' => $promptTokens,
+                'output_tokens' => $outputTokens,
             ],
         ];
     }

@@ -206,7 +206,7 @@ class DocumentPipelineTest extends TestCase
             $b = $request->data();
             return $request->hasHeader('x-goog-api-key', 'fake-key-1')
                 && ($b['generationConfig']['responseMimeType'] ?? null) === 'application/json'
-                && ($b['generationConfig']['thinkingConfig']['thinkingBudget'] ?? null) === 0
+                && ($b['generationConfig']['thinkingConfig']['thinkingBudget'] ?? null) === config('audio_pipeline.gemini.thinking_budget')
                 && ($b['contents'][0]['parts'][0]['inlineData']['mimeType'] ?? null) === 'application/pdf'
                 && !empty($b['systemInstruction']['parts'][0]['text']);
         });

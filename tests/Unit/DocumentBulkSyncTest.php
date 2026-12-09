@@ -250,4 +250,84 @@ class DocumentBulkSyncTest extends TestCase
         $this->assertSame('https://webapi.bps.go.id/file/source.pdf', $doc->file_path);
         $this->assertSame('completed', $doc->status);
     }
+
+    public function test_ensure_local_file_refreshes_expired_bps_url_on_http_400(): void
+    {
+        Storage::fake('documents');
+
+        Http::fake([
+            'https://webapi.bps.go.id/download.php?f=old-token' => Http::response('Bad Request', 400),
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    'title' => 'Judul Fresh',
+                    'pdf' => 'https://webapi.bps.go.id/download.php?f=fresh-token',
+                ],
+            ], 200),
+            'https://webapi.bps.go.id/download.php?f=fresh-token' => Http::response('%PDF-1.4 valid content', 200),
+        ]);
+
+        $doc = $this->createDoc([
+            'slug' => 'brs-2026-169180-uji-refresh',
+            'file_path' => 'https://webapi.bps.go.id/download.php?f=old-token',
+            'status' => 'pending',
+            'mp3_path' => null,
+        ]);
+
+        $job = new ProcessDocumentJob($doc);
+        $method = new \ReflectionMethod(ProcessDocumentJob::class, 'ensureLocalFile');
+        $method->setAccessible(true);
+        $absPath = $method->invoke($job, $doc);
+
+        $this->assertFileExists($absPath);
+        $doc->refresh();
+        $this->assertSame('files/2025/' . $doc->id . '_document.pdf', $doc->file_path);
+        $this->assertSame('https://webapi.bps.go.id/download.php?f=fresh-token', $doc->processing_metadata['bps_pdf_url']);
+    }
+
+    public function test_reprocess_removes_unreserved_duplicate_jobs_for_same_document(): void
+    {
+        Queue::fake();
+        Config::set('queue.default', 'database');
+        Http::fake([
+            'https://webapi.bps.go.id/v1/api/view/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    'title' => 'Judul Reprocess',
+                    'pdf' => 'https://webapi.bps.go.id/file/fresh.pdf',
+                ],
+            ], 200),
+        ]);
+
+        $doc = $this->createDoc(['slug' => 'brs-2026-7777-dup', 'status' => 'pending']);
+        $otherDoc = $this->createDoc(['slug' => 'brs-2026-8888-other', 'status' => 'pending']);
+
+        \Illuminate\Support\Facades\DB::table('jobs')->insert([
+            [
+                'queue' => 'default',
+                'payload' => json_encode(['data' => ['commandName' => ProcessDocumentJob::class, 'command' => 'O:27:"App\\Jobs\\ProcessDocumentJob":1:{s:13:"' . "\0*\0" . 'documentId";i:' . $doc->id . ';}']]),
+                'attempts' => 1,
+                'reserved_at' => null,
+                'available_at' => time(),
+                'created_at' => time(),
+            ],
+            [
+                'queue' => 'default',
+                'payload' => json_encode(['data' => ['commandName' => ProcessDocumentJob::class, 'command' => 'O:27:"App\\Jobs\\ProcessDocumentJob":1:{s:13:"' . "\0*\0" . 'documentId";i:' . $otherDoc->id . ';}']]),
+                'attempts' => 1,
+                'reserved_at' => null,
+                'available_at' => time(),
+                'created_at' => time(),
+            ],
+        ]);
+
+        $this->actingAs($this->admin)->post(route('admin.documents.reprocess', $doc));
+
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('jobs')->count());
+        $remaining = \Illuminate\Support\Facades\DB::table('jobs')->first();
+        $this->assertStringContainsString('documentId\";i:' . $otherDoc->id . ';', $remaining->payload);
+        Queue::assertPushed(ProcessDocumentJob::class, 1);
+    }
 }

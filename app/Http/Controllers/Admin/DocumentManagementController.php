@@ -6,6 +6,7 @@ use Illuminate\Routing\Controller;
 use App\Models\Document;
 use App\Models\Indicator;
 use App\Jobs\ProcessDocumentJob;
+use App\Services\BpsApiService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -445,81 +446,7 @@ class DocumentManagementController extends Controller
      */
     protected function fetchBpsDocumentData(string $bpsId, string $model, Document $document): array
     {
-        $baseUrl = config('services.bps.base_url');
-        $domain  = config('services.bps.domain');
-        $key     = config('services.bps.key');
-
-        $url = "{$baseUrl}/view/model/{$model}/lang/ind/domain/{$domain}/id/{$bpsId}/key/{$key}/";
-
-        $response = $this->bpsHttpClient(timeout: 15, retries: 5, verify: false)->get($url);
-
-        if (!$response->successful()) {
-            throw new \Exception("Gagal menghubungi API BPS (HTTP {$response->status()}).");
-        }
-
-        $body = $response->json();
-
-        if (!isset($body['status']) || $body['status'] !== 'OK') {
-            $err = $body['message'] ?? 'Response API BPS tidak OK.';
-            throw new \Exception($err);
-        }
-
-        if (($body['data-availability'] ?? 'not available') !== 'available' || empty($body['data'])) {
-            throw new \Exception("Data tidak tersedia di API BPS untuk ID {$bpsId}.");
-        }
-
-        $data = $body['data'];
-
-        $title       = $data['title'] ?? $document->title;
-        $pdfUrl      = $data['pdf'] ?? null;
-        $rlDate      = $data['rl_date'] ?? null;
-        $rawAbstract = $data['abstract'] ?? '';
-
-        if ($model === 'pressrelease') {
-            $coverUrl = $data['thumbnail'] ?? null;
-            $subject  = $data['subcsa'] ?? ($data['subj'] ?? null);
-
-            $decoded = html_entity_decode($rawAbstract, ENT_QUOTES, 'UTF-8');
-            $plain   = strip_tags($decoded);
-            $plain   = str_replace(['▶', '•', '●'], '', $plain);
-            $plain   = preg_replace('/\s+/', ' ', $plain);
-            $abstract = trim($plain);
-        } else {
-            $coverUrl = $data['cover'] ?? null;
-            if (isset($data['subject_csa'])) {
-                $subject = is_array($data['subject_csa'])
-                    ? implode(', ', $data['subject_csa'])
-                    : $data['subject_csa'];
-            } else {
-                $subject = null;
-            }
-
-            $text     = html_entity_decode($rawAbstract, ENT_QUOTES, 'UTF-8');
-            $text     = preg_replace('/\s+/', ' ', $text);
-            $abstract = trim($text);
-        }
-
-        $year = null;
-        if ($rlDate) {
-            try {
-                $year = (int) Carbon::parse($rlDate)->year;
-            } catch (\Throwable $e) {
-            }
-        }
-
-        $indicatorId = $this->mapSubjectToIndicatorId($subject);
-
-        return [
-            'bps_id'         => $bpsId,
-            'bps_model'      => $model,
-            'title'          => $title,
-            'description'    => $abstract,
-            'year'           => $year ?: $document->year,
-            'indicator_id'   => $indicatorId ?: $document->indicator_id,
-            'file_path_url'  => $pdfUrl,
-            'cover_path_url' => $coverUrl,
-            'subject'        => $subject,
-        ];
+        return app(BpsApiService::class)->fetchDocumentData($bpsId, $model, $document);
     }
 
     /**
@@ -572,23 +499,12 @@ class DocumentManagementController extends Controller
 
     public function getBpsId(Document $document): ?string
     {
-        if (!empty($document->processing_metadata['bps_id'])) {
-            return (string) $document->processing_metadata['bps_id'];
-        }
-
-        if (preg_match('/^(?:brs|publication)-\d+-(\d+)-/i', $document->slug, $m)) {
-            return $m[1];
-        }
-
-        return null;
+        return app(BpsApiService::class)->getBpsId($document);
     }
 
     public function getBpsModel(Document $document): string
     {
-        if (!empty($document->processing_metadata['bps_model'])) {
-            return $document->processing_metadata['bps_model'];
-        }
-        return $document->type === 'publication' ? 'publication' : 'pressrelease';
+        return app(BpsApiService::class)->getBpsModel($document);
     }
 
     protected function extractFirstSubject($rawSubject): ?string
@@ -970,6 +886,8 @@ class DocumentManagementController extends Controller
         Cache::forget("document_progress_{$document->id}");
         Cache::forget("document_progress_{$document->id}_completed");
 
+        $this->cancelPendingDocumentJobs($document->id);
+
         ProcessDocumentJob::dispatch($document);
 
         Log::info("📋 Document {$document->id} re-queued for processing", [
@@ -1032,24 +950,32 @@ class DocumentManagementController extends Controller
         bool $verify = false,
         string $accept = 'application/json, */*;q=0.8'
     ) {
-        return Http::withOptions([
-            'verify' => $verify,
-            'curl'   => [
-                CURLOPT_HTTP_VERSION      => CURL_HTTP_VERSION_1_1,
-                CURLOPT_IPRESOLVE         => CURL_IPRESOLVE_V4,
-                CURLOPT_FRESH_CONNECT     => true,
-                CURLOPT_FORBID_REUSE      => true,
-                CURLOPT_DNS_CACHE_TIMEOUT => 0,
-            ],
-        ])
-            ->withHeaders([
-                'User-Agent' => config('app.name', 'AudioStatistik') . ' bps-sync/1.0',
-                'Accept'     => $accept,
-                'Connection' => 'close',
-            ])
-            ->connectTimeout(10)
-            ->timeout($timeout)
-            ->retry($retries, 500, null, throw: false);
+        return app(BpsApiService::class)->httpClient($timeout, $retries, $verify, $accept);
+    }
+
+    /**
+     * Remove unreserved ProcessDocumentJob entries for a document so manual reprocess
+     * does not stack duplicate jobs alongside backoff retries.
+     */
+    private function cancelPendingDocumentJobs(int $documentId): void
+    {
+        if (config('queue.default') !== 'database') {
+            return;
+        }
+
+        try {
+            $table = config('queue.connections.database.table', 'jobs');
+            DB::table($table)
+                ->whereNull('reserved_at')
+                ->where('payload', 'like', '%ProcessDocumentJob%')
+                ->where('payload', 'like', '%documentId%;i:' . $documentId . ';%')
+                ->delete();
+        } catch (\Throwable $e) {
+            Log::debug('[Queue] Gagal membersihkan job duplikat saat reprocess', [
+                'document_id' => $documentId,
+                'error'       => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
