@@ -31,3 +31,4 @@ auth.json
 /bin
 *.zip
 *.exe
+deploy-bundle.tar.gz

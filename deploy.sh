@@ -51,18 +51,36 @@ echo "==> Menarik perubahan dari Git (${REMOTE}/${BRANCH})..."
 git fetch "$REMOTE" "$BRANCH"
 git pull --ff-only "$REMOTE" "$BRANCH"
 
-# 3. Install/update dependency PHP (production)
-echo "==> Menjalankan composer install..."
-COMPOSER_BIN="$(command -v composer)"
-COMPOSER_MEMORY_LIMIT=-1 php -d allow_url_fopen=1 "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction
+# 3. Install/update dependency PHP & aset frontend:
+#    Prioritaskan bundle dari branch deploy-bundle (dibuat dari lokal agar server
+#    tidak perlu mengunduh paket dari GitHub/npm yang diblokir firewall).
+BUNDLE_FILE="deploy-bundle.tar.gz"
+BUNDLE_APPLIED=false
+if git fetch "$REMOTE" deploy-bundle >/dev/null 2>&1; then
+    echo "==> Mengambil bundle vendor + public/build dari ${REMOTE}/deploy-bundle..."
+    if git show "${REMOTE}/deploy-bundle:${BUNDLE_FILE}" > "$BUNDLE_FILE"; then
+        rm -rf public/build
+        tar -xzf "$BUNDLE_FILE"
+        rm -f "$BUNDLE_FILE"
+        BUNDLE_APPLIED=true
+        echo "==> Bundle berhasil diekstrak dan arsip sementara dihapus."
+    else
+        rm -f "$BUNDLE_FILE"
+    fi
+fi
 
-# 4. Build aset frontend (Vite / Tailwind) memakai Node.js 22 cPanel
-if command -v npm >/dev/null 2>&1; then
-    echo "==> Install dependency Node ($(node -v)) & build aset..."
-    npm ci --no-audit --no-fund
-    npm run build
-else
-    echo "PERINGATAN: npm tidak ditemukan di PATH, melewati build aset frontend."
+if [ "$BUNDLE_APPLIED" = false ]; then
+    echo "==> Bundle tidak tersedia, menjalankan composer install & npm build..."
+    COMPOSER_BIN="$(command -v composer)"
+    COMPOSER_MEMORY_LIMIT=-1 php -d allow_url_fopen=1 "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction
+
+    if command -v npm >/dev/null 2>&1; then
+        echo "==> Install dependency Node ($(node -v)) & build aset..."
+        npm ci --no-audit --no-fund
+        npm run build
+    else
+        echo "PERINGATAN: npm tidak ditemukan di PATH, melewati build aset frontend."
+    fi
 fi
 
 # 5. Jalankan migrasi database
