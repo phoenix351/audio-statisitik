@@ -8,6 +8,7 @@ use App\Http\Resources\DocumentResource;
 use App\Http\Resources\IndicatorResource;
 use App\Models\Document;
 use App\Models\Indicator;
+use App\Models\VisitorLog;
 use Illuminate\Http\Request;
 
 class MobileAppController extends Controller
@@ -58,6 +59,12 @@ class MobileAppController extends Controller
             ->latest()
             ->paginate(15);
 
+        if ($query) {
+
+            VisitorLog::logVisit('api/documents', 'search', null, ['query' => $query, 'type' => $type, 'year' => $year, 'indicator' => $indicatorId, 'results' => $documents->total()], VisitorLog::CHANNEL_MOBILE, 'Pencarian');
+
+        }
+
         return DocumentResource::collection($documents);
     }
 
@@ -71,6 +78,8 @@ class MobileAppController extends Controller
             ->completed()
             ->where('uuid', $uuid)
             ->firstOrFail();
+
+        VisitorLog::trackDocument($document, 'view', 300, VisitorLog::CHANNEL_MOBILE);
 
         return new DocumentResource($document);
     }
@@ -120,6 +129,8 @@ class MobileAppController extends Controller
             ->latest()
             ->paginate(15);
 
+        VisitorLog::logVisit('api/search/voice', 'voice_search', null, ['transcript' => $voiceQuery, 'parsed' => $parsed], VisitorLog::CHANNEL_MOBILE, 'Pencarian Suara');
+
         return response()->json([
             'success' => true,
             'parsed' => [
@@ -142,7 +153,8 @@ class MobileAppController extends Controller
             ->where('uuid', $uuid)
             ->firstOrFail();
 
-        $document->increment('play_count');
+        VisitorLog::trackDocument($document, 'play', 0, VisitorLog::CHANNEL_MOBILE);
+        $document->refresh();
 
         return response()->json([
             'success' => true,
@@ -160,7 +172,8 @@ class MobileAppController extends Controller
             ->where('uuid', $uuid)
             ->firstOrFail();
 
-        $document->increment('download_count');
+        VisitorLog::trackDocument($document, 'download', 0, VisitorLog::CHANNEL_MOBILE);
+        $document->refresh();
 
         return response()->json([
             'success' => true,

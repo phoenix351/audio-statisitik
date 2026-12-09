@@ -114,6 +114,10 @@
                     class="inline-flex items-center px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white font-medium rounded-lg transition-colors hover-sound">
                     <i class="fas fa-folder mr-2" aria-hidden="true"></i>Kelola Dokumen
                 </a>
+                <a href="{{ route('admin.analytics.index') }}"
+                    class="inline-flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors hover-sound">
+                    <i class="fas fa-chart-pie mr-2" aria-hidden="true"></i>Statistik Pengunjung
+                </a>
                 <a href="{{ route('admin.bps-documents.index') }}"
                     class="inline-flex items-center px-4 py-2 bg-yellow-600 hover:bg-yellow-700 text-white font-medium rounded-lg transition-colors hover-sound">
                     <i class="fas fa-cogs mr-2" aria-hidden="true"></i>Cari Dokumen via API BPS
@@ -180,6 +184,24 @@
 
             <!-- Info Section -->
             <div class="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+                <!-- Konten Populer -->
+                <div class="bg-white rounded-lg shadow-sm p-6 lg:col-span-2">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-gray-900">Konten Paling Sering Diunduh</h3>
+                        <a href="{{ route('admin.analytics.index') }}" class="text-sm text-blue-600 hover:text-blue-700">Lihat statistik lengkap →</a>
+                    </div>
+                    <div class="space-y-2">
+                        @forelse(($popularDocuments ?? [])->take(5) as $doc)
+                            <div class="flex items-center justify-between text-sm border-b border-gray-100 pb-2">
+                                <span class="text-gray-800 truncate pr-4">{{ Str::limit($doc->title, 90) }}</span>
+                                <span class="text-gray-600 whitespace-nowrap">{{ number_format($doc->download_count) }} unduhan · {{ number_format($doc->play_count) }} putar</span>
+                            </div>
+                        @empty
+                            <p class="text-sm text-gray-500 text-center py-4">Belum ada data.</p>
+                        @endforelse
+                    </div>
+                </div>
 
                 <!-- Aktivitas Terbaru -->
                 <div class="bg-white rounded-lg shadow-sm p-6">

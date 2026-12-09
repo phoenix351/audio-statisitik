@@ -80,7 +80,17 @@
                                         </div>
                                     </a>
 
-                                    <a href="{{ route('admin.documents.index') }}"
+                                    <a href="{{ route('admin.analytics.index') }}"
+                                        class="flex items-center px-4 py-3 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition-colors hover-sound {{ request()->routeIs('admin.analytics.*') ? 'bg-blue-50 text-blue-600' : '' }}"
+                                        role="menuitem">
+                                        <i class="fas fa-chart-pie mr-3 w-5 h-5" aria-hidden="true"></i>
+                                        <div>
+                                            <div class="font-medium text-sound">Statistik Pengunjung</div>
+                                            <div class="text-xs text-gray-500">Kunjungan & konten populer</div>
+                                        </div>
+                                    </a>
+
+<a href="{{ route('admin.documents.index') }}"
                                         class="flex items-center px-4 py-3 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition-colors hover-sound {{ request()->routeIs('admin.documents.*') ? 'bg-blue-50 text-blue-600' : '' }}"
                                         role="menuitem">
                                         <i class="fas fa-file-alt mr-3 w-5 h-5" aria-hidden="true"></i>
@@ -208,7 +218,11 @@
                             class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('admin.dashboard') ? 'text-blue-600 bg-blue-50' : '' }}">
                             <i class="fas fa-tachometer-alt mr-2" aria-hidden="true"></i>Dashboard
                         </a>
-                        <a href="{{ route('admin.documents.index') }}"
+                        <a href="{{ route('admin.analytics.index') }}"
+                            class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('admin.analytics.*') ? 'text-blue-600 bg-blue-50' : '' }}">
+                            <i class="fas fa-chart-pie mr-2" aria-hidden="true"></i>Statistik Pengunjung
+                        </a>
+<a href="{{ route('admin.documents.index') }}"
                             class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('admin.documents.*') ? 'text-blue-600 bg-blue-50' : '' }}">
                             <i class="fas fa-file-alt mr-2" aria-hidden="true"></i>Document Processing
                         </a>

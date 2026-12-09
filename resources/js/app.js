@@ -82,6 +82,9 @@ document.addEventListener("DOMContentLoaded", () => {
     initDocumentCreate();
   }
   if (routeName.includes('admin.recycle-bin')) initRecycleBinFunction();
+  if (routeName === "admin.analytics.index") {
+    import("./analytics").then((m) => m.initAnalytics());
+  }
   if (routeName.includes("login")) {
     initLogin();
     if (routeName.includes("search")) {

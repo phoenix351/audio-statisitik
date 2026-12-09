@@ -80,7 +80,7 @@
                                 Putar Audio
                             </button>
 
-                            <a href="{{ Storage::disk('public')->url($document->mp3_path) }}"
+                            <a href="{{ route('documents.audio.download', [$document, 'mp3']) }}"
                                 class="inline-flex items-center px-6 py-3 border border-blue-600 text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition-colors hover-sound">
                                 <i class="fas fa-download mr-2" aria-hidden="true"></i>
                                 Unduh MP3

@@ -11,8 +11,6 @@ class HomeController extends Controller
 {
     public function index()
     {
-        VisitorLog::logVisit('home');
-
         $indicators = Indicator::where('is_active', true)
             ->withCount(['activeDocuments'])
             ->orderBy('name')
@@ -205,6 +203,15 @@ class HomeController extends Controller
 
         $indicators = Indicator::where('is_active', true)->get();
         $years = Document::active()->distinct()->pluck('year')->sort()->values();
+
+        VisitorLog::logVisit('search', 'search', null, [
+            'query' => $searchText ?: $originalQuery,
+            'type' => $type,
+            'year' => $year,
+            'indicator' => $indicator,
+            'results' => $documents->total(),
+            'voice' => $isVoiceSearch,
+        ], VisitorLog::CHANNEL_WEB, 'Pencarian');
 
         if ($request->expectsJson()) {
             return response()->json([

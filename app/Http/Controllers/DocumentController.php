@@ -18,8 +18,6 @@ class DocumentController extends Controller
 {
     public function publications(Request $request)
     {
-        VisitorLog::logVisit('publications');
-
         $originalQuery = $request->input('query') ?? $request->input('search');
 
         // parsing query
@@ -87,8 +85,6 @@ class DocumentController extends Controller
 
     public function brs(Request $request)
     {
-        VisitorLog::logVisit('brs');
-
         $originalQuery = $request->input('query') ?? $request->input('search');
 
         // parsing query
@@ -158,7 +154,7 @@ class DocumentController extends Controller
     {
         try {
             // Increment view count
-            $document->increment('view_count');
+            \App\Models\VisitorLog::trackDocument($document, 'view', 300);
 
             // Prepare audio metadata for the view
             $audioMetadata = $this->prepareAudioMetadata($document);
@@ -189,9 +185,8 @@ class DocumentController extends Controller
             }
 
             // Increment download count
-            $document->increment('download_count');
+            \App\Models\VisitorLog::trackDocument($document, 'download');
 
-            // Log download
             Log::info('Document downloaded', [
                 'document_id' => $document->id,
                 'document_title' => $document->title,
@@ -222,33 +217,21 @@ class DocumentController extends Controller
             abort(400, 'Invalid audio format');
         }
 
-        // Get audio content based on format
-        $audioContent = null;
-        if ($format === 'mp3' && $document->mp3_content) {
-            $audioContent = $document->mp3_content;
-        } elseif ($format === 'flac' && $document->flac_content) {
-            $audioContent = $document->flac_content;
-        }
+        // Berkas audio disimpan di disk 'documents': {id}/audio.{format}
+        $disk = Storage::disk('documents');
+        $relativePath = "{$document->id}/audio.{$format}";
 
-        if (!$audioContent) {
+        if (!$disk->exists($relativePath)) {
             abort(404, 'Audio file not found');
         }
 
-        // Log download
-        VisitorLog::logVisit("document/{$document->slug}", 'download', $document->id, [
-            'format' => $format
-        ]);
-
-        $document->increment('download_count');
+        \App\Models\VisitorLog::trackDocument($document, 'download', 0, null, ['format' => $format]);
 
         $mimeType = $format === 'mp3' ? 'audio/mpeg' : 'audio/flac';
         $fileName = "{$document->slug}.{$format}";
 
-        return response($audioContent, 200, [
+        return response()->download($disk->path($relativePath), $fileName, [
             'Content-Type' => $mimeType,
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
-            'Content-Length' => strlen($audioContent),
-            'Accept-Ranges' => 'bytes',
         ]);
     }
 
@@ -725,9 +708,7 @@ class DocumentController extends Controller
             ]);
 
             // If NO Range header is present, count this as a full play.
-            if (!request()->hasHeader('Range')) {
-                $document->increment('play_count');
-            }
+            \App\Models\VisitorLog::trackDocument($document, 'play', 600);
 
             // Stream inline so the browser/audio tag can play it
             $response = response()->file($absolutePath, [
@@ -760,17 +741,13 @@ class DocumentController extends Controller
             $tmpUrl = $disk->temporaryUrl($relativePath, now()->addHour());
             // Full streams vs partial is tricky to count reliably when redirecting.
             // If you want an approximate count, increment here only on non-Range requests:
-            if (!request()->hasHeader('Range')) {
-                $document->increment('play_count');
-            }
+            \App\Models\VisitorLog::trackDocument($document, 'play', 600);
             return redirect()->away($tmpUrl);
         }
 
         // Otherwise, if files are publicly readable, use the public URL:
         $publicUrl = $disk->url($relativePath);
-        if (!request()->hasHeader('Range')) {
-            $document->increment('play_count');
-        }
+        \App\Models\VisitorLog::trackDocument($document, 'play', 600);
         return redirect()->away($publicUrl);
     }
 

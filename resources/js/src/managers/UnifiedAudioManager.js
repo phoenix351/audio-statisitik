@@ -2462,7 +2462,7 @@ export class UnifiedAudioManager {
   downloadCurrentAudio() {
     if (!this.currentDocument) return;
 
-    const downloadUrl = `/storage/documents/${this.currentDocument.id}/audio.mp3`;
+    const downloadUrl = `/documents/${this.currentDocument.id}/audio/mp3/download`;
     const link = document.createElement("a");
     link.href = downloadUrl;
     link.download = `${this.currentDocument.title}.${this.currentFormat}`;

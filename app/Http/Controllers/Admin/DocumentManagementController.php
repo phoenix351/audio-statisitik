@@ -1193,6 +1193,7 @@ class DocumentManagementController extends Controller
     public function uuid_show($uuid)
     {
         $document = Document::where('uuid', $uuid)->firstOrFail();
+        \App\Models\VisitorLog::trackDocument($document, 'view', 300);
         return view('documents.show', compact('document'));
     }
 }

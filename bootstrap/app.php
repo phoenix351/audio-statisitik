@@ -24,8 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Add global middleware (only for web routes, not auth pages)
         $middleware->web(append: [
             \App\Http\Middleware\PreventHtmlCaching::class,
-            // \App\Http\Middleware\ConditionalLogVisitorMiddleware::class,
         ]);
+
+        // Global (bukan grup web) agar percobaan akses alamat tak dikenal (404) juga terdeteksi.
+        $middleware->append(\App\Http\Middleware\TrackVisitorMiddleware::class);
         $middleware->redirectGuestsTo('/admin/login');
 
         // $middleware->append(SetDbActor::class);

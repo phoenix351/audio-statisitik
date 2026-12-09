@@ -99,6 +99,9 @@ class AudioController extends Controller
                 'Cache-Control' => 'public, max-age=3600',
             ];
 
+            // Hitung 1x per pengunjung per dokumen (dedupe 10 menit), sekalipun browser memakai Range request
+            $this->incrementPlayCount($document);
+
             if ($rangeHeader && preg_match('/bytes=(\d*)-(\d*)/', $rangeHeader, $m)) {
                 $rangeStart = $m[1] === '' ? null : (int) $m[1];
                 $rangeEnd   = $m[2] === '' ? null : (int) $m[2];
@@ -134,8 +137,6 @@ class AudioController extends Controller
                     'range'       => "{$start}-{$end}/{$size}",
                 ]);
             } else {
-                // Full (non-range) request — count as a play
-                $this->incrementPlayCount($document);
                 $headers['Content-Length'] = (string) $size;
             }
 
@@ -449,10 +450,11 @@ class AudioController extends Controller
     private function incrementPlayCount(Document $document): void
     {
         try {
-            // Use atomic increment to avoid race conditions
-            $document->increment('play_count');
+            // Counter + riwayat (visitor_logs), dedupe 10 menit per pengunjung
+            if (!\App\Models\VisitorLog::trackDocument($document, 'play', 600)) {
+                return;
+            }
 
-            // Log for analytics
             Log::info('Audio played', [
                 'document_id' => $document->id,
                 'document_title' => $document->title,
