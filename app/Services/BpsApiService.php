@@ -7,6 +7,7 @@ use App\Models\Indicator;
 use Carbon\Carbon;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class BpsApiService
 {
@@ -46,7 +47,7 @@ class BpsApiService
             return (string) $document->processing_metadata['bps_id'];
         }
 
-        if (preg_match('/^(?:brs|publication)-\d+-(\d+)-/i', (string) $document->slug, $m)) {
+        if (preg_match('/^(?:brs|publication)-\d+-([0-9]+|[a-f0-9]{16,})-/i', (string) $document->slug, $m)) {
             return $m[1];
         }
 
@@ -74,12 +75,33 @@ class BpsApiService
         $url = "{$baseUrl}/view/model/{$model}/lang/ind/domain/{$domain}/id/{$bpsId}/key/{$key}/";
 
         $response = $this->httpClient(timeout: 15, retries: 5, verify: false)->get($url);
+        $body = $response->successful() ? $response->json() : null;
 
-        if (!$response->successful()) {
-            throw new \RuntimeException("Gagal menghubungi API BPS (HTTP {$response->status()}).");
+        $isNotFound = $response->status() === 404
+            || ($response->successful() && (($body['data-availability'] ?? 'not available') !== 'available' || empty($body['data'])));
+
+        if ($isNotFound && $document && !empty($document->title)) {
+            $resolvedId = $this->resolveMovedBpsId($document, $model, (string) $baseUrl, (string) $domain, (string) $key, $bpsId);
+            if ($resolvedId !== null && $resolvedId !== $bpsId) {
+                Log::info('[BPS API] ID dokumen lama tidak ditemukan (404), berhasil resolve ke ID baru', [
+                    'document_id' => $document->id,
+                    'old_bps_id'  => $bpsId,
+                    'new_bps_id'  => $resolvedId,
+                    'model'       => $model,
+                ]);
+                $bpsId = $resolvedId;
+                $url = "{$baseUrl}/view/model/{$model}/lang/ind/domain/{$domain}/id/{$bpsId}/key/{$key}/";
+                $response = $this->httpClient(timeout: 15, retries: 5, verify: false)->get($url);
+                $body = $response->successful() ? $response->json() : null;
+            }
         }
 
-        $body = $response->json();
+        if (!$response->successful()) {
+            if ($response->status() === 404) {
+                throw new \RuntimeException("Data tidak ditemukan di API BPS untuk ID {$bpsId} ({$model}, HTTP 404). Pastikan ID Dokumen BPS dan Jenis Dokumen API sesuai.");
+            }
+            throw new \RuntimeException("Gagal menghubungi API BPS (HTTP {$response->status()}).");
+        }
 
         if (!isset($body['status']) || $body['status'] !== 'OK') {
             $err = $body['message'] ?? 'Response API BPS tidak OK.';
@@ -174,6 +196,97 @@ class BpsApiService
         $document->save();
 
         return $newUrl;
+    }
+
+    /**
+     * Fallback lookup when a stored BPS ID returns HTTP 404 (e.g. legacy 4-digit BRS IDs
+     * retired after BPS WebAPI re-indexing) by searching the list endpoint using document title.
+     */
+    protected function resolveMovedBpsId(
+        Document $document,
+        string $model,
+        string $baseUrl,
+        string $domain,
+        string $key,
+        string $oldBpsId
+    ): ?string {
+        $rawTitle = trim(preg_replace('/\s+/', ' ', str_replace('/', ' ', (string) $document->title)));
+        if ($rawTitle === '') {
+            return null;
+        }
+
+        $keywords = [$rawTitle];
+        $words = preg_split('/\s+/', $rawTitle);
+        if (is_array($words) && count($words) > 6) {
+            $keywords[] = implode(' ', array_slice($words, 0, 6));
+        }
+
+        $yearSegment = !empty($document->year) ? "year/{$document->year}/" : '';
+        $attempts = [];
+        foreach ($keywords as $kw) {
+            if ($yearSegment !== '') {
+                $attempts[] = "{$baseUrl}/list/model/{$model}/lang/ind/domain/{$domain}/{$yearSegment}keyword/" . rawurlencode($kw) . "/key/{$key}/";
+            }
+            $attempts[] = "{$baseUrl}/list/model/{$model}/lang/ind/domain/{$domain}/keyword/" . rawurlencode($kw) . "/key/{$key}/";
+        }
+
+        $targetNorm = $this->normalizeTitleForMatch($document->title);
+
+        foreach ($attempts as $listUrl) {
+            try {
+                $resp = $this->httpClient(timeout: 15, retries: 2, verify: false)->get($listUrl);
+                if (!$resp->successful()) {
+                    continue;
+                }
+                $json = $resp->json();
+                if (($json['status'] ?? '') !== 'OK' || ($json['data-availability'] ?? '') !== 'available') {
+                    continue;
+                }
+                $items = $json['data'][1] ?? [];
+                if (!is_array($items) || empty($items)) {
+                    continue;
+                }
+
+                $bestId = null;
+                $bestScore = 0.0;
+                foreach ($items as $item) {
+                    $candId = $model === 'publication' ? ($item['pub_id'] ?? null) : ($item['brs_id'] ?? null);
+                    $candTitle = (string) ($item['title'] ?? '');
+                    if (!$candId || $candTitle === '') {
+                        continue;
+                    }
+
+                    $candNorm = $this->normalizeTitleForMatch($candTitle);
+                    if ($candNorm === $targetNorm) {
+                        return (string) $candId;
+                    }
+
+                    similar_text($targetNorm, $candNorm, $pct);
+                    if ($pct > $bestScore) {
+                        $bestScore = $pct;
+                        $bestId = (string) $candId;
+                    }
+                }
+
+                if ($bestId !== null && $bestScore >= 85.0 && $bestId !== $oldBpsId) {
+                    return $bestId;
+                }
+            } catch (\Throwable $e) {
+                Log::debug('[BPS API] Fallback list search gagal', [
+                    'document_id' => $document->id,
+                    'error'       => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return null;
+    }
+
+    protected function normalizeTitleForMatch(string $title): string
+    {
+        $decoded = html_entity_decode(strip_tags($title), ENT_QUOTES, 'UTF-8');
+        $lower = mb_strtolower($decoded, 'UTF-8');
+        return trim(preg_replace('/\s+/', ' ', $lower));
     }
 
     protected function extractFirstSubject($rawSubject): ?string

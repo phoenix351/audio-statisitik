@@ -769,6 +769,14 @@
                         if (result.success && result.data) {
                             const data = result.data;
 
+                            if (data.bps_id) {
+                                if (bpsIdInput) bpsIdInput.value = data.bps_id;
+                                if (hiddenBpsId) hiddenBpsId.value = data.bps_id;
+                            }
+                            if (data.bps_model) {
+                                if (bpsModelInput) bpsModelInput.value = data.bps_model;
+                                if (hiddenBpsModel) hiddenBpsModel.value = data.bps_model;
+                            }
                             // Update form fields
                             if (data.title) {
                                 document.getElementById('title').value = data.title;

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\ProcessDocumentJob;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\BpsApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Config;
@@ -263,5 +264,84 @@ class AdminDocumentEditTest extends TestCase
         $this->assertSame(0, $doc->play_count);
 
         Queue::assertPushed(ProcessDocumentJob::class, 1);
+    }
+
+    public function test_get_bps_id_supports_hex_publication_ids_without_false_positive(): void
+    {
+        $svc = app(BpsApiService::class);
+
+        $pubDoc = $this->createDoc([
+            'type' => 'publication',
+            'slug' => 'publication-2025-a2be2c0d5b204bb2be732752-statistik-e-commerce',
+        ]);
+        $manualPubDoc = $this->createDoc([
+            'type' => 'publication',
+            'slug' => 'publication-2025-statistik-daerah-sulawesi-utara',
+        ]);
+
+        $this->assertSame('a2be2c0d5b204bb2be732752', $svc->getBpsId($pubDoc));
+        $this->assertNull($svc->getBpsId($manualPubDoc));
+    }
+
+    public function test_fetch_bps_resolves_moved_id_on_http_404_and_preserves_audio(): void
+    {
+        Queue::fake();
+        Http::fake([
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/lang/ind/domain/7100/id/1628/*' => Http::response([
+                'status' => 'error',
+                'data-availability' => 'unavailable',
+                'data' => null,
+            ], 404),
+            'https://webapi.bps.go.id/v1/api/list/model/pressrelease/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    ['page' => 1, 'pages' => 1, 'count' => 1, 'total' => 1],
+                    [
+                        [
+                            'brs_id' => 171119,
+                            'title' => 'Nilai Tukar Petani (NTP) Sulawesi Utara September 2026',
+                        ],
+                    ],
+                ],
+            ], 200),
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/lang/ind/domain/7100/id/171119/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    'title' => 'Nilai Tukar Petani (NTP) Sulawesi Utara September 2026',
+                    'abstract' => '<p>Abstrak NTP terbaru.</p>',
+                    'pdf' => 'https://webapi.bps.go.id/download.php?f=fresh-ntp-pdf',
+                    'thumbnail' => 'https://webapi.bps.go.id/cover.php?f=fresh-ntp-cover',
+                    'rl_date' => '2026-10-01',
+                ],
+            ], 200),
+        ]);
+
+        $doc = $this->createDoc([
+            'title' => 'Nilai Tukar Petani (NTP) Sulawesi Utara September 2026',
+            'slug' => 'brs-2026-1628-nilai-tukar-petani-ntp-sulawesi-utara-september-2026',
+            'year' => 2026,
+        ]);
+
+        $response = $this->actingAs($this->admin)
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->post(route('admin.documents.fetch-bps', $doc), [
+                'bps_id' => '1628',
+                'bps_model' => 'pressrelease',
+                'reprocess' => '0',
+            ]);
+
+        $response->assertRedirect(route('admin.documents.edit', $doc));
+        $response->assertSessionHas('success');
+
+        $doc->refresh();
+        $this->assertSame('171119', $doc->processing_metadata['bps_id']);
+        $this->assertSame('https://webapi.bps.go.id/download.php?f=fresh-ntp-pdf', $doc->file_path);
+        $this->assertSame('https://webapi.bps.go.id/cover.php?f=fresh-ntp-cover', $doc->cover_path);
+        $this->assertSame('completed', $doc->status);
+        $this->assertSame('128/audio.mp3', $doc->mp3_path);
+
+        Queue::assertNothingPushed();
     }
 }
