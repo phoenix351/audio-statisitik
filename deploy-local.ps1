@@ -85,8 +85,9 @@ try {
     $BlobSha = (git hash-object -w $BundlePath).Trim()
     Assert-Ok "git hash-object"
 
-    $TreeInput = "100644 blob $BlobSha`tdeploy-bundle.tar.gz"
-    $TreeSha = ($TreeInput | git mktree).Trim()
+    $TreeFile = Join-Path $Stage "mktree.txt"
+    [System.IO.File]::WriteAllBytes($TreeFile, [System.Text.Encoding]::ASCII.GetBytes("100644 blob $BlobSha`tdeploy-bundle.tar.gz`n"))
+    $TreeSha = (cmd /c "git mktree < `"$TreeFile`"").Trim()
     Assert-Ok "git mktree"
 
     $SrcCommit = (git rev-parse --short HEAD).Trim()
