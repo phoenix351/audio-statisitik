@@ -330,4 +330,131 @@ class DocumentBulkSyncTest extends TestCase
         $this->assertStringContainsString('documentId\";i:' . $otherDoc->id . ';', $remaining->payload);
         Queue::assertPushed(ProcessDocumentJob::class, 1);
     }
+
+    public function test_bulk_sync_api_resolves_moved_bps_id_on_404_for_broken_cover(): void
+    {
+        Http::fake([
+            'https://webapi.bps.go.id/cover/expired.jpg' => Http::response('Bad Request', 400),
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/lang/ind/domain/7100/id/1628/*' => Http::response([
+                'status' => 'error',
+                'data-availability' => 'unavailable',
+                'data' => null,
+            ], 404),
+            'https://webapi.bps.go.id/v1/api/list/model/pressrelease/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    ['page' => 1, 'pages' => 1, 'count' => 1, 'total' => 1],
+                    [
+                        [
+                            'brs_id' => 171119,
+                            'title' => 'Nilai Tukar Petani Sulawesi Utara',
+                        ],
+                    ],
+                ],
+            ], 200),
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/lang/ind/domain/7100/id/171119/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    'title' => 'Nilai Tukar Petani Sulawesi Utara',
+                    'abstract' => '<p>Abstrak NTP baru.</p>',
+                    'pdf' => 'https://webapi.bps.go.id/file/fresh-ntp.pdf',
+                    'thumbnail' => 'https://webapi.bps.go.id/cover/fresh-ntp.jpg',
+                    'rl_date' => '2026-10-01',
+                ],
+            ], 200),
+        ]);
+
+        $doc = $this->createDoc([
+            'title' => 'Nilai Tukar Petani Sulawesi Utara',
+            'slug' => 'brs-2026-1628-nilai-tukar-petani-sulawesi-utara',
+            'year' => 2026,
+            'cover_path' => 'https://webapi.bps.go.id/cover/expired.jpg',
+        ]);
+
+        $response = $this->actingAs($this->admin)->postJson(route('admin.documents.bulk-sync-api'), [
+            'document_ids' => [$doc->id],
+            'only_broken_covers' => true,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('summary.updated', 1)
+            ->assertJsonPath('summary.failed', 0);
+
+        $doc->refresh();
+        $this->assertSame('171119', $doc->processing_metadata['bps_id']);
+        $this->assertSame('https://webapi.bps.go.id/cover/fresh-ntp.jpg', $doc->cover_path);
+        $this->assertSame('1/audio.mp3', $doc->mp3_path);
+        $this->assertSame('completed', $doc->status);
+    }
+
+    public function test_bulk_sync_api_falls_back_to_single_word_or_year_index_when_full_keyword_returns_empty(): void
+    {
+        Http::fake([
+            'https://webapi.bps.go.id/cover/expired-1630.jpg' => Http::response('Bad Request', 400),
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/lang/ind/domain/7100/id/1630/*' => Http::response([
+                'status' => 'error',
+                'data-availability' => 'unavailable',
+                'data' => null,
+            ], 404),
+            'https://webapi.bps.go.id/v1/api/list/model/pressrelease/lang/ind/domain/7100/year/2026/keyword/Ekspor%20Agustus*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    ['page' => 1, 'pages' => 0, 'count' => 0, 'total' => 0],
+                    [],
+                ],
+            ], 200),
+            'https://webapi.bps.go.id/v1/api/list/model/pressrelease/lang/ind/domain/7100/year/2026/keyword/Ekspor/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    ['page' => 1, 'pages' => 1, 'count' => 2, 'total' => 2],
+                    [
+                        [
+                            'brs_id' => 174302,
+                            'title' => 'Ekspor September 2026 mencapai US$ 119,91 juta sementara Impor September 2026 mencapai US$ 35,84 juta.',
+                        ],
+                        [
+                            'brs_id' => 174268,
+                            'title' => 'Ekspor Agustus 2026 mencapai US$ 110,69 juta, sementara Impor Agustus 2026 mencapai US$ 14,19 juta.',
+                        ],
+                    ],
+                ],
+            ], 200),
+            'https://webapi.bps.go.id/v1/api/view/model/pressrelease/lang/ind/domain/7100/id/174268/*' => Http::response([
+                'status' => 'OK',
+                'data-availability' => 'available',
+                'data' => [
+                    'title' => 'Ekspor Agustus 2026 mencapai US$ 110,69 juta, sementara Impor Agustus 2026 mencapai US$ 14,19 juta.',
+                    'abstract' => '<p>Abstrak Ekspor Agustus 2026.</p>',
+                    'pdf' => 'https://webapi.bps.go.id/file/fresh-174268.pdf',
+                    'thumbnail' => 'https://webapi.bps.go.id/cover/fresh-174268.jpg',
+                    'rl_date' => '2026-10-01',
+                ],
+            ], 200),
+        ]);
+
+        $doc = $this->createDoc([
+            'title' => 'Ekspor Agustus 2026 mencapai US$ 110,69 juta, sementara Impor Agustus 2026 mencapai US$ 14,19 juta.',
+            'slug' => 'brs-2026-1630-ekspor-agustus-2026',
+            'year' => 2026,
+            'cover_path' => 'https://webapi.bps.go.id/cover/expired-1630.jpg',
+        ]);
+
+        $response = $this->actingAs($this->admin)->postJson(route('admin.documents.bulk-sync-api'), [
+            'document_ids' => [$doc->id],
+            'only_broken_covers' => true,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('summary.updated', 1)
+            ->assertJsonPath('summary.failed', 0);
+
+        $doc->refresh();
+        $this->assertSame('174268', $doc->processing_metadata['bps_id']);
+        $this->assertSame('https://webapi.bps.go.id/cover/fresh-174268.jpg', $doc->cover_path);
+        $this->assertSame('1/audio.mp3', $doc->mp3_path);
+    }
 }

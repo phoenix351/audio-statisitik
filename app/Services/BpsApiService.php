@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\Document;
 use App\Models\Indicator;
 use Carbon\Carbon;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -38,7 +41,16 @@ class BpsApiService
             ])
             ->connectTimeout(15)
             ->timeout($timeout)
-            ->retry($retries, 500, null, throw: false);
+            ->retry($retries, 500, function (\Throwable $exception) {
+                if ($exception instanceof ConnectionException) {
+                    return true;
+                }
+                if ($exception instanceof RequestException) {
+                    $status = $exception->response->status();
+                    return $status === 429 || $status >= 500;
+                }
+                return true;
+            }, throw: false);
     }
 
     public function getBpsId(Document $document): ?string
@@ -215,22 +227,38 @@ class BpsApiService
             return null;
         }
 
-        $keywords = [$rawTitle];
-        $words = preg_split('/\s+/', $rawTitle);
-        if (is_array($words) && count($words) > 6) {
-            $keywords[] = implode(' ', array_slice($words, 0, 6));
+        $targetNorm = $this->normalizeTitleForMatch($document->title);
+        $year = !empty($document->year) ? (int) $document->year : null;
+        $yearSegment = $year ? "year/{$year}/" : '';
+
+        // 0) If year index is already cached (e.g. during bulk sync), resolve in memory first
+        if ($year) {
+            $cacheKey = 'bps_year_index:' . md5("{$baseUrl}|{$domain}|{$model}|{$year}");
+            $cachedItems = Cache::get($cacheKey);
+            if (is_array($cachedItems) && !empty($cachedItems)) {
+                $match = $this->findBestTitleMatch($cachedItems, $targetNorm, $model, $oldBpsId);
+                if ($match !== null) {
+                    return $match;
+                }
+            }
         }
 
-        $yearSegment = !empty($document->year) ? "year/{$document->year}/" : '';
+        // 1) Try keyword search: full title first, then distinctive single word (BPS WebAPI
+        //    multi-word keyword queries can return 0 even when single-word queries match).
+        $keywords = [$rawTitle];
+        $singleWord = $this->extractDistinctiveKeyword($rawTitle);
+        if ($singleWord !== null && mb_strtolower($singleWord, 'UTF-8') !== mb_strtolower($rawTitle, 'UTF-8')) {
+            $keywords[] = $singleWord;
+        }
+
         $attempts = [];
         foreach ($keywords as $kw) {
             if ($yearSegment !== '') {
                 $attempts[] = "{$baseUrl}/list/model/{$model}/lang/ind/domain/{$domain}/{$yearSegment}keyword/" . rawurlencode($kw) . "/key/{$key}/";
+            } else {
+                $attempts[] = "{$baseUrl}/list/model/{$model}/lang/ind/domain/{$domain}/keyword/" . rawurlencode($kw) . "/key/{$key}/";
             }
-            $attempts[] = "{$baseUrl}/list/model/{$model}/lang/ind/domain/{$domain}/keyword/" . rawurlencode($kw) . "/key/{$key}/";
         }
-
-        $targetNorm = $this->normalizeTitleForMatch($document->title);
 
         foreach ($attempts as $listUrl) {
             try {
@@ -247,29 +275,24 @@ class BpsApiService
                     continue;
                 }
 
-                $bestId = null;
-                $bestScore = 0.0;
-                foreach ($items as $item) {
-                    $candId = $model === 'publication' ? ($item['pub_id'] ?? null) : ($item['brs_id'] ?? null);
-                    $candTitle = (string) ($item['title'] ?? '');
-                    if (!$candId || $candTitle === '') {
-                        continue;
-                    }
-
-                    $candNorm = $this->normalizeTitleForMatch($candTitle);
-                    if ($candNorm === $targetNorm) {
-                        return (string) $candId;
-                    }
-
-                    similar_text($targetNorm, $candNorm, $pct);
-                    if ($pct > $bestScore) {
-                        $bestScore = $pct;
-                        $bestId = (string) $candId;
+                // If paginated (up to 3 pages for single-word keyword), collect page 2 too
+                $pages = (int) ($json['data'][0]['pages'] ?? 1);
+                if ($pages > 1 && $pages <= 3 && !str_contains($listUrl, '/page/')) {
+                    for ($p = 2; $p <= $pages; $p++) {
+                        $pagedUrl = str_replace('/keyword/', "/page/{$p}/keyword/", $listUrl);
+                        $pResp = $this->httpClient(timeout: 15, retries: 1, verify: false)->get($pagedUrl);
+                        if ($pResp->successful()) {
+                            $pItems = $pResp->json()['data'][1] ?? [];
+                            if (is_array($pItems)) {
+                                $items = array_merge($items, $pItems);
+                            }
+                        }
                     }
                 }
 
-                if ($bestId !== null && $bestScore >= 85.0 && $bestId !== $oldBpsId) {
-                    return $bestId;
+                $match = $this->findBestTitleMatch($items, $targetNorm, $model, $oldBpsId);
+                if ($match !== null) {
+                    return $match;
                 }
             } catch (\Throwable $e) {
                 Log::debug('[BPS API] Fallback list search gagal', [
@@ -279,7 +302,135 @@ class BpsApiService
             }
         }
 
+        // 2) Full year index fallback (cached 10 minutes so bulk sync fetches each year once)
+        if ($year) {
+            $yearItems = $this->fetchAndCacheYearIndex($baseUrl, $domain, $model, $year, $key);
+            if (!empty($yearItems)) {
+                $match = $this->findBestTitleMatch($yearItems, $targetNorm, $model, $oldBpsId);
+                if ($match !== null) {
+                    return $match;
+                }
+            }
+        }
+
         return null;
+    }
+
+    protected function fetchAndCacheYearIndex(
+        string $baseUrl,
+        string $domain,
+        string $model,
+        int $year,
+        string $key
+    ): array {
+        $cacheKey = 'bps_year_index:' . md5("{$baseUrl}|{$domain}|{$model}|{$year}");
+        $existing = Cache::get($cacheKey);
+        if (is_array($existing) && !empty($existing)) {
+            return $existing;
+        }
+
+        $collected = [];
+        $maxPages = 15;
+        for ($page = 1; $page <= $maxPages; $page++) {
+            try {
+                $url = "{$baseUrl}/list/model/{$model}/lang/ind/domain/{$domain}/page/{$page}/year/{$year}/key/{$key}/";
+                $resp = $this->httpClient(timeout: 15, retries: 2, verify: false)->get($url);
+                if (!$resp->successful()) {
+                    break;
+                }
+                $json = $resp->json();
+                if (($json['status'] ?? '') !== 'OK' || ($json['data-availability'] ?? '') !== 'available') {
+                    break;
+                }
+                $items = $json['data'][1] ?? [];
+                if (!is_array($items) || empty($items)) {
+                    break;
+                }
+                foreach ($items as $item) {
+                    $id = $model === 'publication' ? ($item['pub_id'] ?? null) : ($item['brs_id'] ?? null);
+                    $title = $item['title'] ?? null;
+                    if ($id && $title) {
+                        $collected[] = [
+                            $model === 'publication' ? 'pub_id' : 'brs_id' => $id,
+                            'title' => $title,
+                        ];
+                    }
+                }
+                $totalPages = (int) ($json['data'][0]['pages'] ?? 1);
+                if ($page >= $totalPages) {
+                    break;
+                }
+            } catch (\Throwable $e) {
+                break;
+            }
+        }
+
+        if (!empty($collected)) {
+            Cache::put($cacheKey, $collected, 600);
+        }
+
+        return $collected;
+    }
+
+    protected function findBestTitleMatch(array $items, string $targetNorm, string $model, string $oldBpsId): ?string
+    {
+        $bestId = null;
+        $bestScore = 0.0;
+
+        foreach ($items as $item) {
+            $candId = $model === 'publication' ? ($item['pub_id'] ?? null) : ($item['brs_id'] ?? null);
+            $candTitle = (string) ($item['title'] ?? '');
+            if (!$candId || $candTitle === '') {
+                continue;
+            }
+            $candIdStr = (string) $candId;
+            if ($candIdStr === $oldBpsId) {
+                continue;
+            }
+
+            $candNorm = $this->normalizeTitleForMatch($candTitle);
+            if ($candNorm === $targetNorm) {
+                return $candIdStr;
+            }
+
+            similar_text($targetNorm, $candNorm, $pct);
+            if ($pct > $bestScore) {
+                $bestScore = $pct;
+                $bestId = $candIdStr;
+            }
+        }
+
+        if ($bestId !== null && $bestScore >= 88.0) {
+            return $bestId;
+        }
+
+        return null;
+    }
+
+    protected function extractDistinctiveKeyword(string $title): ?string
+    {
+        $clean = trim(preg_replace('/[^\p{L}\s]+/u', ' ', $title));
+        $words = preg_split('/\s+/', $clean, -1, PREG_SPLIT_NO_EMPTY);
+        if (!is_array($words)) {
+            return null;
+        }
+
+        $stopWords = [
+            'tahun', 'bulan', 'provinsi', 'sulawesi', 'utara', 'indonesia',
+            'sebesar', 'persen', 'mencapai', 'sementara', 'sedangkan', 'dibandingkan',
+            'mengalami', 'kenaikan', 'penurunan', 'menjadi', 'bernilai', 'dengan',
+            'pada', 'dari', 'yang', 'atau', 'untuk', 'dalam', 'terhadap', 'tingkat',
+            'jumlah', 'nilai', 'persentase', 'perkembangan', 'statistik', 'daerah',
+        ];
+
+        foreach ($words as $word) {
+            $lower = mb_strtolower($word, 'UTF-8');
+            if (mb_strlen($lower, 'UTF-8') >= 5 && !in_array($lower, $stopWords, true)) {
+                return $word;
+            }
+        }
+
+        return $words[0] ?? null;
     }
 
     protected function normalizeTitleForMatch(string $title): string
