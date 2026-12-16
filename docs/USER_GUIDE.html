@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panduan Pengguna — Suara Statistik BPS Sulawesi Utara</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #3730a3;
+      --primary-soft: #eef2ff;
+      --border: #cbd5e1;
+      --accent: #047857;
+      --accent-soft: #ecfdf5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--primary);
+      color: #fff;
+      padding: 0.75rem 1.25rem;
+      font-weight: 600;
+      border-radius: 0.375rem;
+      z-index: 100;
+    }
+    .skip-link:focus {
+      left: 1rem;
+      top: 1rem;
+    }
+    main {
+      max-width: 56rem;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+    header, section, nav {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    header {
+      border-top: 5px solid var(--primary);
+    }
+    h1 { font-size: 1.85rem; margin: 0.25rem 0 0.5rem; line-height: 1.25; }
+    h2 { font-size: 1.35rem; margin: 0 0 0.75rem; color: var(--primary); }
+    h3 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+    p { margin: 0 0 0.75rem; color: var(--muted); }
+    .eyebrow {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+    }
+    nav { background: var(--primary-soft); border-color: #c7d2fe; }
+    nav ul {
+      margin: 0.5rem 0 0;
+      padding-left: 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.35rem 1rem;
+    }
+    a { color: var(--primary); font-weight: 600; }
+    a:focus, button:focus { outline: 3px solid #6366f1; outline-offset: 2px; }
+    kbd {
+      display: inline-block;
+      padding: 0.15rem 0.45rem;
+      font-size: 0.85em;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      background: #f1f5f9;
+      border: 1px solid #94a3b8;
+      border-radius: 0.25rem;
+      color: var(--text);
+      font-weight: 600;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.75rem;
+      font-size: 0.95rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; font-weight: 700; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-top: 0.75rem;
+    }
+    .box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1rem;
+    }
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid #a7f3d0;
+      border-left: 4px solid var(--accent);
+      border-radius: 0.5rem;
+      padding: 1rem;
+      margin-top: 0.75rem;
+      color: #064e3b;
+    }
+    ul, ol { margin: 0.4rem 0 0.75rem; padding-left: 1.35rem; color: var(--muted); }
+    li { margin-bottom: 0.35rem; }
+    footer {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2rem;
+    }
+    @media print {
+      body { background: #fff; }
+      header, section, nav { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#konten-utama" class="skip-link">Lewati ke konten utama</a>
+
+  <main id="konten-utama">
+    <header>
+      <div class="eyebrow">Panduan Pengguna &amp; Aksesibilitas</div>
+      <h1>Suara Statistik — BPS Provinsi Sulawesi Utara</h1>
+      <p>
+        Dokumen panduan ini membantu pengguna penyandang disabilitas (tunanetra, pengguna pembaca layar,
+        pengguna keyboard, maupun tunarungu) serta masyarakat umum mengakses publikasi, Berita Resmi Statistik (BRS),
+        ringkasan audio, dan asisten percakapan <strong>Tanya Statistik</strong>.
+      </p>
+    </header>
+
+    <nav aria-label="Daftar Isi">
+      <h2>Daftar Isi</h2>
+      <ul>
+        <li><a href="#alur-singkat">1. Alur Penggunaan Singkat</a></li>
+        <li><a href="#pintasan">2. Daftar Pintasan Keyboard</a></li>
+        <li><a href="#audio-dokumen">3. Memutar Ringkasan Audio (1–2 Menit)</a></li>
+        <li><a href="#tanya-statistik">4. Asisten Tanya Statistik (Teks &amp; Suara Kore)</a></li>
+        <li><a href="#sonifikasi">5. Mendengar Tren lewat Grafik Nada</a></li>
+        <li><a href="#keamanan">6. Contoh Pertanyaan &amp; Batas Layanan</a></li>
+      </ul>
+    </nav>
+
+    <section id="alur-singkat">
+      <h2>1. Alur Penggunaan Singkat</h2>
+      <ol>
+        <li>Buka halaman beranda situs Audio Statistik. Pada <kbd>Tab</kbd> pertama, tersedia tombol lompat langsung ke konten utama atau ke <strong>Asisten Tanya Statistik</strong> (<kbd>Alt + A</kbd>).</li>
+        <li>Jelajahi dokumen melalui menu <strong>Beranda</strong>, <strong>Publikasi</strong>, atau <strong>BRS</strong>, lalu tekan <strong>Putar Audio</strong> untuk mendengar ringkasan 1–2 menit.</li>
+        <li>Jika ingin menggali angka lebih rinci di dalam dokumen atau menanyakan tren lintas bulan (misalnya inflasi bulan ke bulan), buka panel <strong>Tanya Statistik</strong> via <kbd>Alt + A</kbd> atau tombol <strong>Tanya Detail Dokumen Ini</strong>.</li>
+        <li>Ajukan pertanyaan dengan <strong>mengetik teks</strong> atau <strong>merekam suara</strong> (<kbd>Alt + M</kbd>), lalu dengarkan suara natural <strong>Gemini Kore</strong> maupun <strong>Grafik Nada</strong>.</li>
+      </ol>
+    </section>
+
+    <section id="pintasan">
+      <h2>2. Daftar Pintasan Keyboard</h2>
+      <p>Seluruh fitur dapat dioperasikan tanpa mouse dan kompatibel dengan NVDA, JAWS, VoiceOver, maupun TalkBack.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Pintasan</th>
+            <th>Fungsi</th>
+            <th>Keterangan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><kbd>Alt + A</kbd> / <strong>&ldquo;Tanya Statistik&rdquo;</strong></td>
+            <td>Buka / Tutup Asisten Tanya Statistik</td>
+            <td>Berfungsi dari halaman publik mana saja (tekan <kbd>Alt + A</kbd> atau ucapkan <em>&ldquo;Tanya Statistik&rdquo;</em> / <em>&ldquo;Hai Asisten&rdquo;</em>).</td>
+          </tr>
+          <tr>
+            <td><kbd>Alt + M</kbd></td>
+            <td>Mulai / Selesai Rekam Suara</td>
+            <td>Berfungsi saat panel Asisten terbuka. Diiringi bunyi nada naik (mulai) dan turun (selesai).</td>
+          </tr>
+          <tr>
+            <td><kbd>Shift + T</kbd></td>
+            <td>Aktif / Matikan Suara Hover Teks</td>
+            <td>Membacakan teks tombol/menu saat disentuh atau dipilih dengan <kbd>Tab</kbd>. Otomatis senyap saat audio Kore berbunyi.</td>
+          </tr>
+          <tr>
+            <td><kbd>Space</kbd></td>
+            <td>Putar / Jeda Audio Dokumen</td>
+            <td>Berfungsi saat pemutar audio aktif dan pengguna tidak sedang mengetik atau membuka Asisten.</td>
+          </tr>
+          <tr>
+            <td><kbd>Panah Kiri / Kanan</kbd></td>
+            <td>Mundur / Maju 10 Detik</td>
+            <td>Mengatur posisi pemutar audio dokumen utama.</td>
+          </tr>
+          <tr>
+            <td><kbd>Esc</kbd></td>
+            <td>Tutup Panel / Modal</td>
+            <td>Menutup panel Asisten atau modal pencarian suara dan mengembalikan fokus ke tombol sebelumnya.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="audio-dokumen">
+      <h2>3. Memutar Ringkasan Audio (1–2 Menit)</h2>
+      <ul>
+        <li>Pilih dokumen pada daftar <strong>Beranda</strong>, <strong>Publikasi</strong>, atau <strong>BRS</strong>.</li>
+        <li>Tekan <strong>Putar Audio</strong> untuk memutar ringkasan lisan resmi.</li>
+        <li>Anda juga dapat mengunduh berkas MP3 dari halaman detail dokumen untuk didengarkan secara luring.</li>
+      </ul>
+    </section>
+
+    <section id="tanya-statistik">
+      <h2>4. Asisten Tanya Statistik (Teks &amp; Suara Gemini Kore)</h2>
+      <p>Panel Tanya Statistik tetap menyimpan riwayat percakapan Anda meskipun Anda membuka tautan dokumen sumber di halaman lain (gunakan tombol <strong>Sesi Baru</strong> untuk memulai topik baru).</p>
+      <div class="grid-2">
+        <div class="box">
+          <h3>Mode Teks (Ketik &amp; Pembaca Layar)</h3>
+          <ul>
+            <li>Ketik pertanyaan di kolom teks lalu tekan <kbd>Enter</kbd> untuk mengirim (atau <kbd>Shift + Enter</kbd> untuk baris baru).</li>
+            <li>Balasan teks langsung diumumkan oleh pembaca layar lewat region <code>aria-live="polite"</code>.</li>
+            <li>Klik tombol <strong>Dengarkan Suara (Kore)</strong> bila ingin mengonversi dan memutar balasan tersebut dengan suara natural Gemini Kore (tekan lagi untuk <strong>Hentikan Suara</strong>).</li>
+            <li>Aktifkan centang <em>Otomatis putar suara Kore</em> bila ingin setiap jawaban teks langsung bersuara.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Mode Suara (Mikrofon)</h3>
+          <ul>
+            <li>Ucapkan <strong>&ldquo;Tanya Statistik&rdquo;</strong> / <strong>&ldquo;Hai Asisten&rdquo;</strong> dari halaman mana saja (otomatis membuka panel &amp; menyalakan mic), atau tekan <kbd>Alt + M</kbd> saat panel terbuka.</li>
+            <li>Tunggu bunyi nada <strong>naik</strong> (2 nada), lalu ucapkan pertanyaan Anda (batas otomatis 15 detik).</li>
+            <li>Tekan <kbd>Alt + M</kbd> lagi (nada <strong>turun</strong>) untuk selesai dan mengirim pertanyaan.</li>
+            <li>Pemutar audio utama otomatis dijeda dan suara balasan <strong>Gemini Kore</strong> langsung diputar.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="sonifikasi">
+      <h2>5. Mendengar Tren lewat Grafik Nada (Sonifikasi)</h2>
+      <p>Untuk pertanyaan deret waktu antar periode (misalnya tren inflasi bulan ke bulan), asisten menampilkan kotak data beserta tombol <strong>Putar Grafik Nada</strong>.</p>
+      <ul>
+        <li><strong>Nada rendah</strong> mewakili angka yang lebih kecil pada periode tersebut.</li>
+        <li><strong>Nada tinggi</strong> mewakili angka yang lebih besar.</li>
+        <li>Baris status akan mengumumkan nilai minimum, maksimum, dan tiap periode yang sedang berbunyi secara berurutan.</li>
+      </ul>
+    </section>
+
+    <section id="keamanan">
+      <h2>6. Contoh Pertanyaan &amp; Batas Layanan Publik</h2>
+      <div class="callout">
+        <strong>Contoh Pertanyaan:</strong>
+        <ul>
+          <li>&ldquo;Bagaimana tren inflasi Sulawesi Utara tahun ini dari bulan ke bulan?&rdquo;</li>
+          <li>&ldquo;Bulan mana yang paling tinggi dan apa komoditas pemicunya?&rdquo;</li>
+          <li>&ldquo;Jelaskan rincian ekspor dan impor pada dokumen ini.&rdquo;</li>
+          <li>&ldquo;Cari publikasi kemiskinan Sulawesi Utara terbaru.&rdquo;</li>
+        </ul>
+      </div>
+      <p style="margin-top: 0.75rem;">
+        <strong>Akurasi &amp; Keamanan:</strong> Asisten hanya menjawab berdasarkan data dan dokumen resmi BPS Sulawesi Utara yang tersimpan di sistem, tidak pernah mengarang angka, dan menolak pertanyaan di luar topik statistik. Untuk menjaga kelancaran akses publik tanpa login, penggunaan dibatasi wajar (maksimal 8 pertanyaan/menit, 40/jam, 100/hari, dan 20 giliran per sesi).
+      </p>
+    </section>
+
+    <footer>
+      &copy; BPS Provinsi Sulawesi Utara — Layanan Suara Statistik Inklusif
+    </footer>
+  </main>
+</body>
+</html>

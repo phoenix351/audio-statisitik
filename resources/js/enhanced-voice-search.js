@@ -1057,6 +1057,12 @@
       ) {
         return;
       }
+      const assistantDrawer = document.getElementById("stat-assistant-drawer");
+      if (assistantDrawer && !assistantDrawer.classList.contains("hidden")) {
+        console.log("⏸️ Skipping wake restart - assistant drawer open");
+        return;
+      }
+
       if (isVoiceSearchActive) {
         console.log("🔄 Voice search already active");
         return;
@@ -1197,6 +1203,12 @@
     };
 
     const restartWakeListening = () => {
+      const assistantDrawer = document.getElementById("stat-assistant-drawer");
+      if (assistantDrawer && !assistantDrawer.classList.contains("hidden")) {
+        console.log("⏸️ Skipping wake restart - assistant drawer open");
+        return;
+      }
+
       if (isVoiceSearchActive) {
         console.log("⏸️ Skipping wake restart - voice search active");
         return;
@@ -1349,10 +1361,22 @@
         "audio statistik",
       ];
 
+      // Wake words untuk Asisten Percakapan (Tanya Statistik)
+      const assistantWakeWords = [
+        "tanya statistik",
+        "hai tanya statistik",
+        "halo tanya statistik",
+        "hai asisten",
+        "halo asisten",
+        "buka asisten",
+        "tanya asisten",
+      ];
+
       // Frasa TTS/instruksi yang akan diabaikan
       const ignoredPhrases = [
         "selamat datang di audio statistik",
         "gunakan tombol spasi",
+        "untuk asisten percakapan",
       ];
 
       // Abaikan jika command adalah instruksi TTS
@@ -1361,7 +1385,21 @@
         return;
       }
 
-      // Cek wake word
+      // Cek wake word Asisten Tanya Statistik
+      const isAssistantWake = assistantWakeWords.some(
+        (w) => command === w || command.startsWith(w)
+      );
+      if (isAssistantWake && typeof window.openStatAssistant === "function") {
+        console.log("✅ Assistant wake word detected:", command);
+        try {
+          isWakeListeningActive = false;
+          wakeRec.stop();
+        } catch {}
+        window.openStatAssistant({ startMic: true });
+        return;
+      }
+
+      // Cek wake word Pencarian Suara
       let isWakeWord = wakeWords.some((wakeWord) =>
         command.startsWith(wakeWord)
       );
@@ -1424,6 +1462,9 @@
 
       if (isTyping) return;
 
+      const assistantDrawer = document.getElementById("stat-assistant-drawer");
+      if (assistantDrawer && !assistantDrawer.classList.contains("hidden")) return;
+
       // Deteksi pemutar audio di layar
       const bottomPlayer = document.getElementById("bottom-audio-player");
       const isPlayerActive = bottomPlayer && !bottomPlayer.classList.contains("hidden");
@@ -1438,7 +1479,13 @@
       ) {
         event.preventDefault();
 
-        if (isVoiceSearchActive) {
+        const assistantDrawer = document.getElementById("stat-assistant-drawer");
+      if (assistantDrawer && !assistantDrawer.classList.contains("hidden")) {
+        console.log("⏸️ Skipping wake restart - assistant drawer open");
+        return;
+      }
+
+      if (isVoiceSearchActive) {
           console.log("🔄 Voice search already active, ignoring space press");
           return;
         }

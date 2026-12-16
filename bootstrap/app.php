@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
             'log.visitor' => \App\Http\Middleware\LogVisitorMiddleware::class,
+            'guard.assistant' => \App\Http\Middleware\GuardPublicAssistant::class,
         ]);
 
         // Add global middleware (only for web routes, not auth pages)

@@ -27,6 +27,9 @@ export class UniversalHoverTextManager {
 
         function enterHandler() {
           if (!manager.textSoundEnabled) return;
+          if (element.closest("#stat-assistant-messages")) return;
+          const koreAudio = document.getElementById("stat-assistant-audio");
+          if (koreAudio && !koreAudio.paused) return;
 
           const txt = element.textContent.trim();
           if (txt.length < 2 || txt.length > 200) return;

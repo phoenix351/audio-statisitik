@@ -26,6 +26,9 @@
                     <li><a href="{{ route('documents.brs') }}"
                             class="text-gray-300 hover:text-white transition-colors hover-sound text-sound">BRS</a>
                     </li>
+                    <li><a href="{{ route('guide') }}"
+                            class="text-gray-300 hover:text-white transition-colors hover-sound text-sound">Panduan Pengguna</a>
+                    </li>
                     <li><a href="https://sulut.bps.go.id" target="_blank"
                             class="text-gray-300 hover:text-white transition-colors hover-sound text-sound">BPS
                             Sulut</a></li>

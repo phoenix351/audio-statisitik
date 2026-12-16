@@ -82,6 +82,11 @@ export class AccessibilityManager {
   }
 
   handleTabNavigation(e) {
+    const assistantDrawer = document.getElementById("stat-assistant-drawer");
+    if (assistantDrawer && !assistantDrawer.classList.contains("hidden")) {
+      return;
+    }
+
     // Improve tab navigation for audio player
     const focusableElements = this.getFocusableElements();
     const currentIndex = focusableElements.indexOf(document.activeElement);

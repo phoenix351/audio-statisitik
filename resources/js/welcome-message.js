@@ -5,7 +5,7 @@
   const SESSION_KEY = "audiostatistik_welcomed";
   const WELCOME_TEXT =
     "Selamat datang di Audio Statistik, portal audio untuk publikasi dan berita resmi statistik BPS Sulawesi Utara. " +
-    'Gunakan tombol Spasi untuk pencarian suara, atau katakan "Hai Audio Statistik".';
+    'Gunakan tombol Spasi atau katakan "Hai Audio Statistik" untuk pencarian suara, atau tekan Alt A maupun katakan "Tanya Statistik" untuk asisten percakapan.';
   const MAAF =
     "Mohon maaf, untuk saat ini perangkat anda belum disupport oleh Audio Statistik ";
   const VOICE_LANG = "id-ID";

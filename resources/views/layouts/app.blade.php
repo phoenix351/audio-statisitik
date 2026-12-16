@@ -20,11 +20,17 @@
             request()->routeIs('register') ||
             request()->routeIs('brs.') ||
             request()->routeIs('publications.')) 1 @else 0 @endunless">
-    {{-- Skip link (A11y) --}}
+    {{-- Skip links (A11y) --}}
     <a href="#main-content"
         class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 bg-blue-600 text-white px-4 py-2 rounded-md z-50">
         Lewati ke konten utama
     </a>
+    @unless (request()->routeIs('admin.*') || request()->routeIs('login') || request()->routeIs('register'))
+        <button type="button" onclick="window.openStatAssistant && window.openStatAssistant()"
+            class="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-56 bg-indigo-600 text-white px-4 py-2 rounded-md z-50">
+            Buka Asisten Tanya Statistik (Alt + A)
+        </button>
+    @endunless
 
     {{-- Navigation --}}
     @include('components.navigation')
@@ -82,6 +88,11 @@
 
     {{-- Voice Search Modal --}}
     <x-voice-search />
+
+    {{-- Asisten Percakapan Statistik (Publik) --}}
+    @unless (request()->routeIs('admin.*') || request()->routeIs('login') || request()->routeIs('register'))
+        <x-stat-assistant />
+    @endunless
 
     {{-- Footer --}}
     @include('layouts.footer')

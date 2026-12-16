@@ -175,6 +175,31 @@
                             </p>
                         </div>
                     </div>
+
+                    <!-- Asisten Percakapan & Sonifikasi -->
+                    <div class="flex items-start space-x-5">
+                        <div class="flex-shrink-0">
+                            <div
+                                class="w-14 h-14 bg-indigo-600 text-white flex items-center justify-center rounded-xl shadow-md">
+                                <i class="fas fa-comments text-2xl"></i>
+                            </div>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-semibold text-gray-800">Tanya Statistik (Teks, Suara Kore &amp; Grafik Nada)</h3>
+                            <p class="text-gray-700 leading-relaxed">
+                                Gali detail isi dokumen atau tren bulanan lewat obrolan teks maupun suara (<kbd class="px-1.5 py-0.5 bg-white border rounded text-xs">Alt + A</kbd> atau katakan <strong>&ldquo;Tanya Statistik&rdquo;</strong>),
+                                lengkap dengan suara natural Gemini Kore on-demand serta grafik nada (sonifikasi).
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-10 text-center">
+                    <a href="{{ route('guide') }}"
+                        class="inline-flex items-center px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg shadow-sm transition-colors hover-sound">
+                        <i class="fas fa-book-open mr-2" aria-hidden="true"></i>
+                        Baca Panduan Pengguna Lengkap
+                    </a>
                 </div>
             </div>
         </section>

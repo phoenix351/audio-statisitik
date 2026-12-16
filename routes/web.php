@@ -4,6 +4,7 @@ use App\Models\Document;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\AudioController;
 use App\Http\Controllers\DocumentController;
@@ -27,6 +28,7 @@ use Illuminate\Support\Str;
 // Public routes (no authentication required)
 Route::view('/unsupported', 'unsupported')->name('unsupported');
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::view('/panduan', 'guide')->name('guide');
 Route::get('/search', [HomeController::class, 'search'])->name('search');
 Route::get('/publikasi', [DocumentController::class, 'publications'])->name('documents.publications');
 Route::get('/brs', [DocumentController::class, 'brs'])->name('documents.brs');
@@ -154,6 +156,13 @@ Route::prefix('api')->group(function () {
     Route::get('/search-suggestions', [HomeController::class, 'searchSuggestions'])->name('api.search.suggestions');
     Route::post('/voice-search', [HomeController::class, 'voiceSearch'])->name('api.voice.search');
     Route::get('/document-status/{document}', [DocumentController::class, 'checkStatus'])->name('api.document.status');
+});
+
+// Asisten Percakapan Statistik Publik (Teks & Suara, dilindungi GuardPublicAssistant + CSRF)
+Route::prefix('assistant')->name('assistant.')->middleware(['guard.assistant'])->group(function () {
+    Route::post('/ask', [AssistantController::class, 'ask'])->name('ask');
+    Route::get('/audio/{messageUuid}', [AssistantController::class, 'audio'])->name('audio');
+    Route::get('/history/{sessionUuid}', [AssistantController::class, 'history'])->name('history');
 });
 
 // API Routes untuk Mobile/External Access

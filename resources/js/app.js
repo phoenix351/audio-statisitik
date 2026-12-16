@@ -3,6 +3,7 @@ import "./voice-ui"; // util & helper voice system (di bawah)
 import "./scroll-top"; // contoh utility terpisah (opsional)
 import "./src/main"; // hasil refactor app1.js kamu
 import "./enhanced-voice-search"; // jika ada file terpisah untuk voice
+import "./stat-assistant";
 import "./welcome-message";
 import { initApiMonitor } from "./api-test";
 import { initCharCounter } from "./char-counter";

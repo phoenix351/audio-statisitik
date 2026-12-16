@@ -33,6 +33,20 @@
                     @if (request()->routeIs('documents.brs')) aria-current="page" @endif>
                     BRS
                 </a>
+                <a href="{{ route('guide') }}"
+                    class="text-gray-700 hover:text-blue-600 font-medium transition-colors hover-sound text-sound {{ request()->routeIs('guide') ? 'text-blue-600' : '' }}"
+                    @if (request()->routeIs('guide')) aria-current="page" @endif>
+                    Panduan
+                </a>
+                @unless (request()->routeIs('admin.*') || request()->routeIs('login') || request()->routeIs('register'))
+                    <button type="button"
+                        onclick="window.openStatAssistant && window.openStatAssistant()"
+                        class="text-indigo-700 hover:text-indigo-900 font-semibold transition-colors hover-sound text-sound flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-indigo-50 hover:bg-indigo-100"
+                        aria-label="Buka Asisten Tanya Statistik (Alt + A)">
+                        <i class="fas fa-comments" aria-hidden="true"></i>
+                        <span>Tanya Statistik</span>
+                    </button>
+                @endunless
                 @auth
                     @if (!auth()->user()->isAdmin())
                         <button type="button" data-voice-search id="voice-search-btn"
@@ -198,6 +212,17 @@
                 class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('documents.brs') ? 'text-blue-600 bg-blue-50' : '' }}">
                 <i class="fas fa-newspaper mr-2" aria-hidden="true"></i>BRS
             </a>
+            <a href="{{ route('guide') }}"
+                class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-blue-600 hover:bg-white rounded-md hover-sound text-sound {{ request()->routeIs('guide') ? 'text-blue-600 bg-blue-50' : '' }}">
+                <i class="fas fa-book-open mr-2" aria-hidden="true"></i>Panduan Pengguna
+            </a>
+            @unless (request()->routeIs('admin.*') || request()->routeIs('login') || request()->routeIs('register'))
+                <button type="button"
+                    onclick="window.openStatAssistant && window.openStatAssistant()"
+                    class="block w-full text-left px-3 py-2 text-base font-medium text-indigo-700 hover:bg-indigo-50 rounded-md hover-sound text-sound">
+                    <i class="fas fa-comments mr-2" aria-hidden="true"></i>Tanya Statistik (Alt + A)
+                </button>
+            @endunless
             @auth
                 @if (!auth()->user()->isAdmin())
                     <button type="button" data-voice-search id="voice-search-mobile"
@@ -359,12 +384,16 @@
                     return;
                 }
 
-                // Ignore if typing in an input, textarea, or contenteditable
+                // Ignore if typing in an input, textarea, or contenteditable, or if assistant drawer is open
+                const assistantDrawer = document.getElementById('stat-assistant-drawer');
+                if (assistantDrawer && !assistantDrawer.classList.contains('hidden')) return;
+
                 const active = document.activeElement;
+                const tag = active ? active.tagName.toLowerCase() : '';
                 const isTyping =
                     active &&
-                    (active.tagName == 'input' ||
-                        active.tagName == 'textarea' ||
+                    (tag === 'input' ||
+                        tag === 'textarea' ||
                         active.isContentEditable);
 
 

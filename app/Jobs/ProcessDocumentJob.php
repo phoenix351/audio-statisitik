@@ -117,6 +117,16 @@ class ProcessDocumentJob implements ShouldQueue
             $this->updateProgress($progressKey, 65, 'Mengonversi naskah menjadi suara...', 'tts_single');
             $audio = $tts->generateSingleAudio($result['script'], "{$document->id}/audio.mp3");
 
+            // [90%] indeks pengetahuan & deret waktu sebelum PDF BPS sementara dibersihkan
+            try {
+                app(\App\Services\DocumentKnowledgeService::class)->indexDocument($document, $absPath);
+            } catch (\Throwable $idxErr) {
+                Log::warning('[Queue] Indexing pengetahuan dokumen gagal (non-fatal)', [
+                    'document_id' => $document->id,
+                    'error'       => $idxErr->getMessage(),
+                ]);
+            }
+
             // [95%] finalisasi
             $this->updateProgress($progressKey, 95, 'Menyimpan hasil akhir...', 'saving_data');
             $this->saveFinalResults($document, $result, $audio, $t0);

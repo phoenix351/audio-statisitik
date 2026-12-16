@@ -957,7 +957,11 @@ export class UnifiedAudioManager {
         e.target.tagName === "TEXTAREA" ||
         e.target.isContentEditable;
 
-      if (!playerVisible || isTyping) return;
+      const assistantDrawer = document.getElementById("stat-assistant-drawer");
+      const assistantOpen =
+        assistantDrawer && !assistantDrawer.classList.contains("hidden");
+
+      if (!playerVisible || isTyping || assistantOpen) return;
 
       switch (e.code) {
         case "Space":

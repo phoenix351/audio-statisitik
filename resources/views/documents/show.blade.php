@@ -80,6 +80,13 @@
                                 Putar Audio
                             </button>
 
+                            <button type="button"
+                                onclick="window.openStatAssistant && window.openStatAssistant({ documentUuid: '{{ $document->uuid }}', documentTitle: {{ Js::from($document->title) }} })"
+                                class="inline-flex items-center px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition-colors hover-sound">
+                                <i class="fas fa-comments mr-2" aria-hidden="true"></i>
+                                Tanya Detail Dokumen Ini
+                            </button>
+
                             <a href="{{ route('documents.audio.download', [$document, 'mp3']) }}"
                                 class="inline-flex items-center px-6 py-3 border border-blue-600 text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition-colors hover-sound">
                                 <i class="fas fa-download mr-2" aria-hidden="true"></i>

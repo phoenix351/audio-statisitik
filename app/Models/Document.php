@@ -107,6 +107,16 @@ class Document extends Model
         return $this->hasMany(DocumentConversionLog::class);
     }
 
+    public function chunks()
+    {
+        return $this->hasMany(DocumentChunk::class)->orderBy('chunk_index');
+    }
+
+    public function statisticalSeries()
+    {
+        return $this->hasMany(StatisticalSeries::class, 'source_document_id');
+    }
+
     // Scope methods
     public function scopeActive($query)
     {
