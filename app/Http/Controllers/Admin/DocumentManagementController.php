@@ -321,8 +321,6 @@ class DocumentManagementController extends Controller
             if (Schema::hasColumn('documents', 'file_checksum')) {
                 $document->file_checksum = hash_file('sha256', $uploaded->getRealPath());
             }
-
-            $shouldReprocess = true;
         } elseif ($request->filled('file_path_url')) {
             $newFileUrl = trim($request->input('file_path_url'));
             if ($newFileUrl !== $document->file_path) {
@@ -335,7 +333,11 @@ class DocumentManagementController extends Controller
                 $document->file_name = $urlPath ? basename($urlPath) : ($document->slug . '.pdf');
                 $document->file_mime_type = 'application/pdf';
 
-                $shouldReprocess = true;
+                if (is_array($document->processing_metadata) && (isset($document->processing_metadata['bps_id']) || isset($document->processing_metadata['bps_pdf_url']))) {
+                    $meta = $document->processing_metadata;
+                    $meta['bps_pdf_url'] = $newFileUrl;
+                    $document->processing_metadata = $meta;
+                }
             }
         }
 
@@ -343,7 +345,7 @@ class DocumentManagementController extends Controller
             $document->status = 'pending';
             $document->mp3_path = null;
             $document->flac_path = null;
-                $document->summary = null;
+            $document->summary = null;
             $document->play_count = 0;
             $document->download_count = $document->download_count ?? 0;
 
@@ -354,12 +356,15 @@ class DocumentManagementController extends Controller
         $document->save();
 
         if ($shouldReprocess) {
+            $this->cancelPendingDocumentJobs($document->id);
             ProcessDocumentJob::dispatch($document);
         }
 
         $msg = 'Dokumen berhasil diperbarui.';
         if ($shouldReprocess) {
             $msg .= ' Proses ulang (pembacaan dokumen oleh AI dan konversi audio) sedang berjalan di latar belakang.';
+        } elseif ($document->hasAudio()) {
+            $msg .= ' Audio yang sudah ada tetap dipertahankan (tidak diproses ulang).';
         }
 
         return redirect()
@@ -402,9 +407,9 @@ class DocumentManagementController extends Controller
             }
 
             // Jika direct form submit: simpan langsung ke document
-            $this->applyBpsDataToDocument($document, $bpsData);
-
             $shouldReprocess = $request->boolean('reprocess', true);
+            $this->applyBpsDataToDocument($document, $bpsData, preserveLocalFile: !$shouldReprocess);
+
             if ($shouldReprocess) {
                 $document->status = 'pending';
                 $document->mp3_path = null;
@@ -418,13 +423,13 @@ class DocumentManagementController extends Controller
             if ($shouldReprocess) {
                 Cache::forget("document_progress_{$document->id}");
                 Cache::forget("document_progress_{$document->id}_completed");
+                $this->cancelPendingDocumentJobs($document->id);
                 ProcessDocumentJob::dispatch($document);
             }
 
-            $msg = 'Data dokumen berhasil diperbarui dari API BPS.';
-            if ($shouldReprocess) {
-                $msg .= ' Proses unduh berkas dan konversi audio telah dijadwalkan ulang.';
-            }
+            $msg = $shouldReprocess
+                ? 'Data dokumen berhasil diperbarui dari API BPS. Proses unduh berkas dan konversi audio telah dijadwalkan ulang.'
+                : 'Data dokumen, tautan berkas, dan cover berhasil diperbarui dari API BPS tanpa memproses ulang audio.';
 
             return redirect()
                 ->route('admin.documents.edit', $document)

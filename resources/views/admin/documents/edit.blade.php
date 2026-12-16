@@ -133,17 +133,21 @@
                     <div class="mt-4 pt-3 border-t border-blue-200/70 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
                         <div class="flex items-center space-x-2">
                             <i class="fas fa-info-circle text-blue-500"></i>
-                            <span>Klik <strong>"Tarik ke Form"</strong> untuk pratinjau data API ke kolom isian, atau</span>
+                            <span>Klik <strong>"Tarik ke Form"</strong> untuk pratinjau data API ke kolom isian, atau pilih aksi langsung:</span>
                         </div>
-                        <form id="form-direct-sync" method="POST" action="{{ route('admin.documents.fetch-bps', $document) }}" class="inline">
+                        <form id="form-direct-sync" method="POST" action="{{ route('admin.documents.fetch-bps', $document) }}" class="inline-flex flex-wrap items-center gap-2">
                             @csrf
                             <input type="hidden" name="bps_id" id="hidden_bps_id" value="{{ $bpsId ?? '' }}">
                             <input type="hidden" name="bps_model" id="hidden_bps_model" value="{{ $bpsModel ?? 'pressrelease' }}">
-                            <input type="hidden" name="reprocess" value="1">
-                            <button type="submit" id="btn-sync-direct"
+                            <button type="submit" id="btn-sync-only" name="reprocess" value="0"
+                                class="inline-flex items-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-medium shadow-sm transition-colors hover-sound"
+                                onclick="return confirm('Perbarui metadata, URL dokumen, dan cover dari API BPS tanpa memproses ulang audio?')">
+                                <i class="fas fa-sync-alt mr-1.5"></i>Update Konten & Cover Saja
+                            </button>
+                            <button type="submit" id="btn-sync-direct" name="reprocess" value="1"
                                 class="inline-flex items-center px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium shadow-sm transition-colors hover-sound"
-                                onclick="return confirm('Ambil data terbaru dari API BPS dan langsung jadwalkan ulang pemrosesan dokumen ini?')">
-                                <i class="fas fa-bolt mr-1.5"></i>Update & Proses Ulang Otomatis
+                                onclick="return confirm('Ambil data terbaru dari API BPS dan langsung jadwalkan ulang pemrosesan dokumen & audio ini?')">
+                                <i class="fas fa-bolt mr-1.5"></i>Update & Proses Ulang Audio
                             </button>
                         </form>
                     </div>
@@ -493,13 +497,24 @@
                                     </p>
                                 </div>
 
-                                <div class="pt-3 border-t border-gray-100">
-                                    <label class="flex items-center space-x-2 text-xs text-gray-700 cursor-pointer">
+                                <div class="pt-3 border-t border-gray-100 space-y-2">
+                                    <label class="flex items-start space-x-2 text-xs text-gray-700 cursor-pointer">
                                         <input type="checkbox" id="reprocess_now" name="reprocess_now" value="1"
-                                            class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                                            {{ $document->status === 'failed' ? 'checked' : '' }}>
-                                        <span class="font-medium">Jadwalkan ulang ekstraksi teks & konversi audio setelah disimpan</span>
+                                            class="mt-0.5 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                                            {{ (session()->hasOldInput() ? old('reprocess_now') : ($document->status === 'failed' && !$document->hasAudio())) ? 'checked' : '' }}>
+                                        <div>
+                                            <span class="font-medium block">Jadwalkan ulang ekstraksi teks & konversi audio setelah disimpan</span>
+                                            <span class="text-[11px] text-gray-500 block mt-0.5">
+                                                Biarkan tidak dicentang jika Anda hanya ingin memperbarui metadata, cover, URL PDF, atau mengganti berkas dokumen tanpa memproses ulang audio yang sudah ada.
+                                            </span>
+                                        </div>
                                     </label>
+                                    @if ($document->hasAudio())
+                                        <div id="reprocess-warning" class="hidden bg-amber-50 border border-amber-200 rounded-md p-2.5 text-[11px] text-amber-800">
+                                            <i class="fas fa-exclamation-triangle mr-1.5 text-amber-600" aria-hidden="true"></i>
+                                            Perhatian: Karena opsi proses ulang dicentang, audio yang sudah ada akan dihapus dan dibuat ulang setelah perubahan disimpan.
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -523,10 +538,10 @@
                                     <span class="text-sound">Lihat Dokumen</span>
                                 </a>
 
-                                <button type="submit"
+                                <button type="submit" id="btn-save-main"
                                     class="inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 cursor-pointer hover-sound font-semibold text-sm shadow-sm">
                                     <i class="fas fa-save mr-2" aria-hidden="true"></i>
-                                    <span>Simpan Perubahan</span>
+                                    <span id="btn-save-main-text">Simpan Perubahan</span>
                                 </button>
                             </div>
                         </div>
@@ -782,13 +797,7 @@
                                 }
                             }
 
-                            // Centang reprocess_now secara otomatis
-                            const reprocessCb = document.getElementById('reprocess_now');
-                            if (reprocessCb) {
-                                reprocessCb.checked = true;
-                            }
-
-                            showBpsAlert('Data dari API BPS berhasil dimuat ke formulir! Silakan periksa kolom isian di bawah dan klik "Simpan Perubahan".', 'success');
+                            showBpsAlert('Data dari API BPS berhasil dimuat ke formulir! Periksa kolom isian di bawah lalu klik "Simpan Perubahan" (audio yang sudah ada tidak akan diproses ulang kecuali opsi proses ulang dicentang).', 'success');
                         } else {
                             showBpsAlert(result.message || 'Gagal mengambil data dari API BPS.', 'error');
                         }
@@ -857,10 +866,36 @@
                     if (docFileInput.files && docFileInput.files[0]) {
                         docFileName.textContent = docFileInput.files[0].name + ' (' + (docFileInput.files[0].size / 1024 / 1024).toFixed(2) + ' MB)';
                         docFileInfo.classList.remove('hidden');
-                        const reprocessCb = document.getElementById('reprocess_now');
-                        if (reprocessCb) reprocessCb.checked = true;
                     }
                 });
+            }
+
+            // 4b. Toggle UI indicator when reprocess_now is checked
+            const reprocessNowCheckbox = document.getElementById('reprocess_now');
+            const reprocessWarning = document.getElementById('reprocess-warning');
+            const btnSaveMain = document.getElementById('btn-save-main');
+            const btnSaveMainText = document.getElementById('btn-save-main-text');
+
+            function syncReprocessUiState() {
+                if (!reprocessNowCheckbox) return;
+                const checked = reprocessNowCheckbox.checked;
+                if (reprocessWarning) {
+                    reprocessWarning.classList.toggle('hidden', !checked);
+                }
+                if (btnSaveMainText) {
+                    btnSaveMainText.textContent = checked ? 'Simpan & Proses Ulang Audio' : 'Simpan Perubahan';
+                }
+                if (btnSaveMain) {
+                    btnSaveMain.classList.toggle('bg-amber-600', checked);
+                    btnSaveMain.classList.toggle('hover:bg-amber-700', checked);
+                    btnSaveMain.classList.toggle('bg-blue-600', !checked);
+                    btnSaveMain.classList.toggle('hover:bg-blue-700', !checked);
+                }
+            }
+
+            if (reprocessNowCheckbox) {
+                reprocessNowCheckbox.addEventListener('change', syncReprocessUiState);
+                syncReprocessUiState();
             }
 
             if (removeDocFileBtn) {
